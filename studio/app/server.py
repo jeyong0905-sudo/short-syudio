@@ -21,6 +21,12 @@ from urllib.parse import unquote
 from studio import core
 
 STATIC = Path(__file__).with_name("index.html")
+BRAND = core.ROOT / "assets" / "brand"
+MANIFEST = {
+    "name": "쇼츠 스튜디오", "short_name": "쇼츠 스튜디오", "start_url": "/", "display": "standalone",
+    "background_color": "#f6f5f2", "theme_color": "#ff5a36", "lang": "ko",
+    "icons": [{"src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}],
+}
 RENDER_LOCK = threading.Lock()  # ffmpeg 렌더링은 한 번에 하나씩
 
 
@@ -228,6 +234,17 @@ class Handler(BaseHTTPRequestHandler):
         path = unquote(self.path.split("?")[0])
         if path in ("/", "/index.html"):
             return self._file(STATIC, "text/html; charset=utf-8")
+        if path == "/manifest.webmanifest":
+            body = json.dumps(MANIFEST, ensure_ascii=False).encode()
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "application/manifest+json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            return self.wfile.write(body)
+        if path in ("/icon.png", "/favicon.ico", "/apple-touch-icon.png"):
+            name = {"/icon.png": "app-icon.png", "/favicon.ico": "app-icon.ico",
+                    "/apple-touch-icon.png": "app-icon-180.png"}[path]
+            return self._file(BRAND / name)
         if path == "/api/status":
             return self._guard(lambda: self._json(capabilities()))
         if path == "/api/projects":

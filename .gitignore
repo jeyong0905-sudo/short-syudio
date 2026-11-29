@@ -26,3 +26,4 @@ Thumbs.db
 # 자동 생성 중간 파일
 projects/*/build/
 .secrets/
+.venv/

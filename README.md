@@ -5,10 +5,25 @@ Claude는 초안을 장면별 대본으로 **다듬기만** 하고, 대본과 �
 
 ## 앱으로 쓰기 (추천)
 
-```bash
-pip install -r requirements.txt      # ffmpeg도 필요합니다
-python -m studio app                 # 브라우저가 열립니다 (http://localhost:8765)
-```
+### 처음 한 번: 설치
+
+1. **Python 3.10 이상**을 설치합니다: <https://www.python.org/downloads/> (Windows는 설치 화면에서 *Add python.exe to PATH* 체크)
+2. **ffmpeg**를 설치합니다 — Windows: `winget install Gyan.FFmpeg` · Mac: `brew install ffmpeg`
+3. 이 저장소를 내 컴퓨터로 받습니다 (GitHub Desktop 또는 `git clone`).
+4. 받은 폴더에서 실행 파일을 **더블클릭**합니다.
+
+| 컴퓨터 | 더블클릭할 파일 |
+|--------|-----------------|
+| Windows | `쇼츠 스튜디오.bat` |
+| Mac | `쇼츠 스튜디오.command` (처음에 막히면 우클릭 → *열기*) |
+| Linux | `쇼츠 스튜디오.sh` |
+
+처음 실행할 때 필요한 프로그램을 자동으로 설치하고(1~2분), **바탕화면에 '쇼츠 스튜디오' 아이콘**을 만듭니다.
+Mac은 *응용 프로그램* 폴더(~/Applications)에도 생기니 Dock에 끌어다 두면 편합니다.
+
+### 그다음부터: 아이콘 클릭
+
+바탕화면의 **쇼츠 스튜디오** 아이콘을 누르면 브라우저에 앱이 열립니다.
 
 1. **주제**를 한 줄로 적고
 2. **이야기**를 적거나 🎤 버튼으로 말하고
@@ -17,7 +32,10 @@ python -m studio app                 # 브라우저가 열립니다 (http://loca
 
 - 마음에 안 들면 *대본 고치고 다시 만들기*로 고친 뒤 다시 만들 수 있고, *버리기*로 지울 수 있습니다.
 - `ANTHROPIC_API_KEY`가 있으면 Claude가 내 말을 살려 장면별로 다듬고, 없으면 내 이야기를 그대로 씁니다.
-- 폰에서 쓰려면 `python -m studio app --host 0.0.0.0` 후 같은 Wi-Fi에서 `http://<컴퓨터 IP>:8765` (비밀번호가 없으니 집에서만).
+- 다 쓰면 함께 열린 검은 창(터미널)을 닫으면 앱이 꺼집니다.
+- **폰에서 쓰기**: 컴퓨터에서 `python launch.py --host 0.0.0.0`으로 열고, 같은 Wi-Fi의 폰 브라우저에서
+  `http://<컴퓨터 IP>:8765` → 공유 메뉴의 *홈 화면에 추가*를 하면 폰에도 앱 아이콘이 생깁니다. (비밀번호가 없으니 집에서만)
+- 아이콘을 지웠다면 `python launch.py --shortcut`으로 다시 만들 수 있습니다.
 - YouTube 연결은 [`docs/youtube.md`](docs/youtube.md) 1~2단계를 한 번만 하면 됩니다.
 
 ## 명령어로 쓰기
