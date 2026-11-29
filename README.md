@@ -76,6 +76,20 @@ python -m studio render 2026-11-29-아침-루틴-5가지 --music assets/audio/mu
 자막 폰트는 `assets/fonts/`의 첫 번째 폰트 → `STUDIO_FONT` 환경 변수 → 시스템 한글 폰트 순서로 찾습니다.
 굵은 폰트(예: Noto Sans KR Bold, 나눔고딕 ExtraBold)를 `assets/fonts/`에 넣는 것을 권장합니다.
 
+## 유튜브 자동화
+
+```bash
+python -m studio ideas "직장인 재테크" -n 10     # Claude가 주제 추천 → topics.txt
+python -m studio batch -n 3                       # 대기열에서 3편 생성 (Edge TTS 음성)
+python -m studio batch -n 1 --upload --publish-at 18:00   # 생성 + YouTube 예약 업로드
+python -m studio upload <폴더이름> --privacy unlisted     # 만들어 둔 영상 업로드
+```
+
+- `topics.txt`: 만들 주제 대기열 (한 줄에 하나). 끝난 주제는 `topics_done.txt`에 날짜·링크와 함께 기록됩니다.
+- GitHub Actions(`.github/workflows/daily-shorts.yml`)가 매일 주제 보충 → 생성 → 업로드를 실행합니다.
+
+처음 설정(Google 로그인, GitHub 비밀 값)과 제한 사항은 [`docs/youtube.md`](docs/youtube.md)를 보세요.
+
 ## 기본 규격
 
 - 해상도 1080×1920 (9:16), 30fps

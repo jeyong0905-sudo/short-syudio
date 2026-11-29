@@ -1,0 +1,100 @@
+name: 매일 쇼츠 생성·업로드
+
+on:
+  schedule:
+    - cron: "17 0 * * *"   # 매일 09:17 (한국 시간)
+  workflow_dispatch:
+    inputs:
+      count:
+        description: "만들 개수"
+        default: "1"
+      upload:
+        description: "YouTube에 업로드"
+        type: boolean
+        default: true
+      privacy:
+        description: "공개 설정 (예약 공개 시 무시)"
+        type: choice
+        options: [private, unlisted, public]
+        default: private
+      publish_at:
+        description: "예약 공개 시각 (예: 18:00, 비우면 바로 적용)"
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-shorts
+  cancel-in-progress: false
+
+jobs:
+  shorts:
+    # 설정을 마치고 저장소 변수 ENABLE_DAILY=true를 넣어야 매일 실행됩니다 (수동 실행은 언제나 가능)
+    if: github.event_name != 'schedule' || vars.ENABLE_DAILY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+      CHANNEL_NICHE: ${{ vars.CHANNEL_NICHE }}
+      COUNT: ${{ inputs.count || vars.DAILY_COUNT || '1' }}
+      UPLOAD: ${{ github.event_name == 'schedule' || inputs.upload }}
+      PRIVACY: ${{ inputs.privacy || vars.YOUTUBE_PRIVACY || 'private' }}
+      PUBLISH_AT: ${{ github.event_name == 'schedule' && vars.PUBLISH_AT || inputs.publish_at }}
+      VOICE: ${{ vars.TTS_VOICE || 'ko-KR-SunHiNeural' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: ffmpeg, 한글 폰트 설치
+        run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg fonts-noto-cjk
+
+      - name: 패키지 설치
+        run: pip install -r requirements.txt
+
+      - name: YouTube 토큰 준비
+        if: env.UPLOAD == 'true'
+        env:
+          YOUTUBE_TOKEN: ${{ secrets.YOUTUBE_TOKEN }}
+        run: |
+          if [ -z "$YOUTUBE_TOKEN" ]; then
+            echo "::error::YOUTUBE_TOKEN 시크릿이 없습니다. docs/youtube.md를 참고하세요."; exit 1
+          fi
+          mkdir -p .secrets
+          printf '%s' "$YOUTUBE_TOKEN" > .secrets/youtube_token.json
+
+      - name: 쇼츠 생성
+        run: |
+          args=(batch -n "$COUNT" --voice "$VOICE" --tts edge)
+          [ -n "$CHANNEL_NICHE" ] && args+=(--refill "$CHANNEL_NICHE")
+          [ -n "$PEXELS_API_KEY" ] && args+=(--visuals pexels)
+          if [ "$UPLOAD" = "true" ]; then
+            args+=(--upload --privacy "$PRIVACY")
+            [ -n "$PUBLISH_AT" ] && args+=(--publish-at "$PUBLISH_AT")
+          fi
+          python -m studio "${args[@]}"
+
+      - name: 영상 보관 (14일)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shorts-${{ github.run_number }}
+          path: exports/*.mp4
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: 주제 목록·대본 기록 커밋
+        if: always()
+        run: |
+          rm -rf .secrets
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add topics.txt topics_done.txt projects/ 2>/dev/null || true
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "쇼츠 자동 생성 기록 ($(TZ=Asia/Seoul date +%F))"
+          git push

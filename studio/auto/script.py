@@ -58,29 +58,23 @@ class ScriptError(RuntimeError):
     pass
 
 
-def generate_with_claude(topic: str, duration: int = 30, tone: str = "친근하고 빠른") -> ShortScript:
-    """Claude로 대본을 만든다. ANTHROPIC_API_KEY(또는 `ant auth login`)가 필요하다."""
+def _ask_claude(system: str, request: str, output_format):
+    """Claude에 구조화된 결과를 요청한다. ANTHROPIC_API_KEY(또는 `ant auth login`)가 필요하다."""
     import anthropic
 
     client = anthropic.Anthropic()
-    request = (
-        f"주제: {topic}\n"
-        f"목표 길이: 약 {duration}초 (장면 {max(4, duration // 6)}~{max(5, duration // 4)}개)\n"
-        f"말투: {tone}\n"
-        "위 규칙대로 쇼츠 대본을 작성하세요."
-    )
     try:
         response = client.beta.messages.parse(
             model=MODEL,
             max_tokens=16000,
-            system=SYSTEM_PROMPT,
+            system=system,
             thinking={"type": "adaptive"},
             output_config={"effort": "medium"},
             # 안전 분류기가 요청을 거절하면 서버가 다른 모델로 자동 재시도한다.
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
             messages=[{"role": "user", "content": request}],
-            output_format=ShortScript,
+            output_format=output_format,
         )
     except TypeError as err:  # 키·토큰·로그인 프로필이 모두 없을 때 SDK가 요청 전에 던진다
         raise ScriptError(
@@ -97,10 +91,41 @@ def generate_with_claude(topic: str, duration: int = 30, tone: str = "친근하�
         raise ScriptError("Claude API에 연결할 수 없습니다. 네트워크를 확인하세요.") from err
 
     if response.stop_reason == "refusal":
-        raise ScriptError("이 주제로는 대본을 만들 수 없습니다. 다른 주제를 시도하세요.")
+        raise ScriptError("이 요청은 처리할 수 없습니다. 다른 주제를 시도하세요.")
     if response.stop_reason == "max_tokens" or response.parsed_output is None:
-        raise ScriptError("대본 생성이 중간에 끊겼습니다. 다시 시도하세요.")
+        raise ScriptError("응답이 중간에 끊겼습니다. 다시 시도하세요.")
     return response.parsed_output
+
+
+def generate_with_claude(topic: str, duration: int = 30, tone: str = "친근하고 빠른") -> ShortScript:
+    request = (
+        f"주제: {topic}\n"
+        f"목표 길이: 약 {duration}초 (장면 {max(4, duration // 6)}~{max(5, duration // 4)}개)\n"
+        f"말투: {tone}\n"
+        "위 규칙대로 쇼츠 대본을 작성하세요."
+    )
+    return _ask_claude(SYSTEM_PROMPT, request, ShortScript)
+
+
+IDEAS_PROMPT = """\
+당신은 유튜브 쇼츠 채널 기획자입니다. 주어진 채널 분야에서 30~60초 쇼츠로 만들기 좋은 주제를 제안합니다.
+
+- 각 주제는 그대로 영상 제목 초안이 될 수 있는 한 줄(40자 이내)로 씁니다.
+- 숫자·리스트형("~하는 3가지"), 궁금증 유발형, 비교형을 섞습니다.
+- 정확한 사실 확인이 필요한 시사·의학·법률 단정은 피합니다.
+- 이미 다룬 주제와 겹치지 않게 합니다.
+"""
+
+
+class TopicIdeas(BaseModel):
+    topics: list[str] = Field(description="쇼츠 주제 목록")
+
+
+def suggest_topics(niche: str, count: int = 10, exclude: list[str] | None = None) -> list[str]:
+    """채널 분야에 맞는 쇼츠 주제 후보를 Claude로 뽑는다."""
+    done = "\n".join(f"- {t}" for t in (exclude or [])[-100:]) or "(없음)"
+    request = f"채널 분야: {niche}\n주제 {count}개를 제안하세요.\n\n이미 다룬 주제:\n{done}"
+    return _ask_claude(IDEAS_PROMPT, request, TopicIdeas).topics[:count]
 
 
 def offline_script(topic: str, duration: int = 30) -> ShortScript:
