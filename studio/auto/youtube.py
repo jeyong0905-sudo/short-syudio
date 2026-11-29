@@ -109,20 +109,42 @@ def upload(video: Path, body: dict, log=print) -> str:
 
 def upload_project(folder: Path, privacy: str = "private", publish_at: datetime | None = None,
                    log=print) -> str:
+    """승인된 프로젝트만 올린다. 승인 후 대본이 바뀌었으면 거부한다."""
     import json
 
+    from studio.auto.pipeline import options_from_meta, render_project, script_hash
+
     meta = core.read_meta(folder)
+    if meta["status"] == "published":
+        raise UploadError(f"이미 업로드했습니다: {meta.get('links', {}).get('youtube', '')}")
+    if meta["status"] != "approved":
+        raise UploadError(
+            f"아직 승인되지 않았습니다 (상태: {meta['status']}). 영상을 확인한 뒤 "
+            f"`python -m studio approve {folder.name}`을 실행하세요."
+        )
+    if meta.get("approved_script") != script_hash(folder):
+        raise UploadError("승인한 뒤 script.md가 바뀌었습니다. 다시 render → 확인 → approve 하세요.")
+
     video = core.ROOT / meta.get("output", f"exports/{folder.name}.mp4")
-    if not video.is_file():
-        raise UploadError(f"영상 파일이 없습니다: {video.relative_to(core.ROOT)}")
+    if not video.is_file():  # 다른 컴퓨터(GitHub Actions 등)에서는 승인된 대본으로 다시 렌더링
+        log("영상 파일이 없어 승인된 대본과 같은 설정으로 다시 렌더링합니다.")
+        video = render_project(folder, options_from_meta(meta, log))
     script_path = folder / "script.json"
     script = json.loads(script_path.read_text(encoding="utf-8")) if script_path.is_file() else None
 
     log(f"YouTube 업로드: {video.name} ({privacy}{', 예약 ' + publish_at.isoformat() if publish_at else ''})")
     video_id = upload(video, build_body(meta, script, privacy, publish_at), log=log)
     url = f"https://youtube.com/shorts/{video_id}"
+    meta = core.read_meta(folder)
     meta["links"] = {**meta.get("links", {}), "youtube": url}
     meta["status"] = "published"
     core.write_meta(folder, meta)
     log(f"완료: {url}")
     return url
+
+
+def next_approved() -> Path | None:
+    """승인된 것 중 가장 먼저 승인한 프로젝트."""
+    approved = [(m.get("approved_at", ""), f) for f, m in core.list_projects()
+                if m["status"] == "approved"]
+    return min(approved)[1] if approved else None

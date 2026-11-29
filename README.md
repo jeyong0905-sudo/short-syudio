@@ -1,104 +1,72 @@
 # Short Studio
 
-쇼츠(YouTube Shorts · Instagram Reels · TikTok) 세로 영상 제작을 위한 프로젝트 저장소입니다.
-아이디어 → 대본 → 샷 리스트 → 소스 수집 → 편집 → 업로드 흐름을 폴더와 템플릿으로 정리합니다.
+내가 쓴 이야기와 초안으로 쇼츠(YouTube Shorts · Reels · TikTok) 세로 영상을 만드는 작업 공간입니다.
+Claude는 초안을 장면별 대본으로 **다듬기만** 하고, 대본과 영상은 **내가 검토하고 승인한 것만** 업로드됩니다.
+
+## 제작 흐름
+
+```
+new ─▶ story.md 직접 작성 ─▶ draft ─▶ script.md 검토·수정 ─▶ render ─▶ 영상 확인 ─▶ approve ─▶ upload
+        (내 이야기·초안)      (Claude)    (내가 고침)            (TTS·자막)   (내가 봄)                (YouTube)
+```
+
+```bash
+pip install -r requirements.txt            # ffmpeg도 필요합니다
+export ANTHROPIC_API_KEY=...               # draft 단계에서만 사용
+
+python -m studio new "출근길 5분 글쓰기"     # 1. 프로젝트 만들기 → story.md에 이야기·초안 쓰기
+python -m studio draft 2026-11-29-출근길-5분-글쓰기          # 2. 장면별 대본 script.md 생성
+#    (script.md를 열어 고치기. 아래 '검토 메모'에 Claude가 바꾼 곳·확인할 곳이 적혀 있음)
+python -m studio render 2026-11-29-출근길-5분-글쓰기         # 3. 영상 만들기 → exports/
+python -m studio approve 2026-11-29-출근길-5분-글쓰기        # 4. 영상 확인 후 승인
+python -m studio upload 2026-11-29-출근길-5분-글쓰기 --publish-at 18:00   # 5. 업로드 (예약 공개)
+```
+
+- **AI 없이**: `draft --as-is`는 초안의 문단 하나를 장면 하나로 그대로 씁니다.
+- **고칠 때마다** `render`를 다시 실행하면 됩니다. 승인한 뒤 `script.md`를 고치면 승인이 풀리고, 다시 확인·승인해야 올라갑니다.
+- **음성**: Edge TTS 한국어 음성 (`--voice ko-KR-InJoonNeural`로 남성 음성). `--music`으로 배경 음악.
+- **배경**: 기본은 단색 그라디언트, `--visuals pexels`는 스톡 사진 (`PEXELS_API_KEY`).
+- **아이디어가 막힐 때**: `python -m studio ideas "채널 분야"`가 참고용 주제를 보여줍니다.
+- `python -m studio list`로 모든 프로젝트의 상태를 봅니다.
+
+## 매일 자동 업로드
+
+승인해 둔 영상을 GitHub Actions가 매일 1편씩, 승인한 순서대로 올립니다.
+내 컴퓨터에서 `approve`까지 한 뒤 프로젝트 폴더를 커밋·푸시해 두면 됩니다.
+설정 방법과 제한 사항은 [`docs/youtube.md`](docs/youtube.md)를 보세요.
 
 ## 폴더 구조
 
 ```
 short-syudio/
-├── assets/            # 여러 쇼츠에서 재사용하는 공용 소스
-│   ├── audio/         # music · sfx · voice
-│   ├── images/
-│   ├── video/broll/
-│   ├── fonts/
-│   └── brand/         # 로고, 컬러, 인트로/아웃트로
-├── templates/         # 새 쇼츠를 만들 때 복사되는 기본 파일
-├── projects/          # 쇼츠 한 편당 폴더 하나 (YYYY-MM-DD-슬러그)
-├── exports/           # 최종 렌더링 결과물 (git 미추적)
-├── studio/            # 프로젝트 관리 CLI (Python)
-├── scripts/           # 보조 스크립트
-├── docs/              # 제작 가이드
+├── assets/        # 공용 소스: 음악·효과음, 이미지, B롤, 폰트, 로고
+├── templates/     # 새 프로젝트에 복사되는 story.md, shotlist.md, upload.md
+├── projects/      # 쇼츠 한 편당 폴더 하나 (YYYY-MM-DD-제목)
+│   └── <이름>/    # story.md(내 초안) · script.md(검토한 대본) · meta.json(상태) · upload.md
+├── exports/       # 렌더링된 영상 (git 미추적)
+├── studio/        # 명령어 (python -m studio)
+├── docs/          # 제작 워크플로, YouTube 설정
 └── tests/
 ```
 
-## 빠른 시작
+## 수익 창출을 위해
 
-```bash
-# 새 쇼츠 만들기
-python -m studio new "아침 루틴 5가지"
+YouTube는 템플릿으로 찍어낸 반복적인 영상과, AI 진행자가 재테크·건강·법률을 다루는 영상에는 수익을 주지 않습니다.
+이 도구는 그래서 **내 이야기에서 시작하고, 내가 검토한 것만** 올라가도록 만들었습니다. 더 나아가려면:
 
-# 쇼츠 목록과 진행 상태 보기
-python -m studio list
-
-# 상태 변경 (idea → script → shoot → edit → review → published)
-python -m studio status 2026-11-29-아침-루틴-5가지 edit
-```
-
-영상을 자동으로 만들려면 아래 [쇼츠 영상 자동 생성](#쇼츠-영상-자동-생성)을 보세요.
-
-새 쇼츠 폴더에는 다음 파일이 생성됩니다:
-
-| 파일 | 용도 |
-|------|------|
-| `meta.json` | 제목, 플랫폼, 상태, 태그 등 메타데이터 |
-| `script.md` | 훅 · 본문 · CTA 대본 |
-| `shotlist.md` | 컷별 화면/자막/소리 계획 |
-| `upload.md` | 플랫폼별 제목 · 설명 · 해시태그 |
-| `raw/`, `edit/` | 촬영 원본, 편집 프로젝트 파일 |
-
-## 쇼츠 영상 자동 생성
-
-주제 한 줄로 대본 → 음성 → 화면·자막 → 세로 영상(1080×1920)까지 만듭니다.
-
-```bash
-pip install -r requirements.txt          # ffmpeg도 설치되어 있어야 합니다
-export ANTHROPIC_API_KEY=...             # 대본 생성용 (또는 `ant auth login`)
-
-python -m studio auto "아침 루틴 5가지" -d 40
-# → projects/2026-11-29-아침-루틴-5가지/ (script.json, script.md, upload.md)
-# → exports/2026-11-29-아침-루틴-5가지.mp4
-```
-
-| 단계 | 방식 | 옵션 |
-|------|------|------|
-| 1. 대본 | Claude API가 훅 · 장면별 내레이션 · 키워드 · 해시태그 작성 | `--tone "차분한"`, `--offline` (API 없이 기본 대본) |
-| 2. 음성 | Edge TTS 한국어 음성 (무료, 인터넷 필요) | `--voice ko-KR-InJoonNeural`, `--tts silent` |
-| 3. 화면 | 장면별 배경 + 상단 키워드 + 하단 자막, 천천히 줌 | `--visuals pexels` (`PEXELS_API_KEY` 필요) |
-| 4. 합성 | ffmpeg로 장면 연결, 배경 음악 섞기 | `--music assets/audio/music/bgm.mp3` |
-
-대본을 고치고 싶으면 `projects/<이름>/script.json`을 수정한 뒤 다시 렌더링하세요:
-
-```bash
-python -m studio render 2026-11-29-아침-루틴-5가지 --music assets/audio/music/bgm.mp3
-```
-
-자막 폰트는 `assets/fonts/`의 첫 번째 폰트 → `STUDIO_FONT` 환경 변수 → 시스템 한글 폰트 순서로 찾습니다.
-굵은 폰트(예: Noto Sans KR Bold, 나눔고딕 ExtraBold)를 `assets/fonts/`에 넣는 것을 권장합니다.
-
-## 유튜브 자동화
-
-```bash
-python -m studio ideas "직장인 재테크" -n 10     # Claude가 주제 추천 → topics.txt
-python -m studio batch -n 3                       # 대기열에서 3편 생성 (Edge TTS 음성)
-python -m studio batch -n 1 --upload --publish-at 18:00   # 생성 + YouTube 예약 업로드
-python -m studio upload <폴더이름> --privacy unlisted     # 만들어 둔 영상 업로드
-```
-
-- `topics.txt`: 만들 주제 대기열 (한 줄에 하나). 끝난 주제는 `topics_done.txt`에 날짜·링크와 함께 기록됩니다.
-- GitHub Actions(`.github/workflows/daily-shorts.yml`)가 매일 주제 보충 → 생성 → 업로드를 실행합니다.
-
-처음 설정(Google 로그인, GitHub 비밀 값)과 제한 사항은 [`docs/youtube.md`](docs/youtube.md)를 보세요.
+- 직접 찍은 영상·사진을 쓰거나 직접 녹음한 목소리를 쓰면 좋습니다.
+- 영상마다 레이아웃·색·음악에 변화를 주세요.
+- 재테크·건강·법률은 단정하지 말고 내 경험으로 이야기하세요.
 
 ## 기본 규격
 
 - 해상도 1080×1920 (9:16), 30fps
 - 길이 15–60초 (YouTube Shorts 최대 3분)
-- 첫 1–3초 안에 훅 배치, 자막은 화면 중앙 안전 영역 안에
+- 자막은 화면 중앙보다 약간 아래 (상·하단 UI에 가리지 않게)
 
-자세한 내용은 [`docs/workflow.md`](docs/workflow.md)를 참고하세요.
+자막 폰트는 `assets/fonts/`의 첫 번째 폰트 → `STUDIO_FONT` → 시스템 한글 폰트 순서로 찾습니다.
+굵은 폰트(Noto Sans KR Bold, 나눔고딕 ExtraBold 등)를 `assets/fonts/`에 넣는 것을 권장합니다.
 
 ## 요구 사항
 
-Python 3.10 이상. 프로젝트 관리 명령은 외부 패키지 없이 동작하고, 자동 생성은 `requirements.txt`와 ffmpeg가 필요합니다.
-테스트: `python -m unittest`
+Python 3.10 이상, ffmpeg, `pip install -r requirements.txt`. 테스트: `python -m unittest`

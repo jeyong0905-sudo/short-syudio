@@ -26,12 +26,12 @@ class CoreTest(unittest.TestCase):
     def test_create_project_files(self):
         folder = self.make(duration=45)
         self.assertEqual(folder.name, "2026-11-29-아침-루틴-5가지")
-        for name in ("meta.json", "script.md", "shotlist.md", "upload.md"):
+        for name in ("meta.json", "story.md", "shotlist.md", "upload.md"):
             self.assertTrue((folder / name).is_file(), name)
         self.assertTrue((folder / "raw").is_dir())
-        script = (folder / "script.md").read_text(encoding="utf-8")
-        self.assertIn("# 아침 루틴 5가지!", script)
-        self.assertIn("45초", script)
+        story = (folder / "story.md").read_text(encoding="utf-8")
+        self.assertIn("# 아침 루틴 5가지!", story)
+        self.assertIn("45초", story)
         self.assertEqual(core.read_meta(folder)["status"], "idea")
 
     def test_duplicate_and_bad_platform(self):

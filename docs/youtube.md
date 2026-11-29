@@ -22,31 +22,35 @@ python -m studio youtube-auth
 ## 3. 내 컴퓨터에서 시험
 
 ```bash
-python -m studio ideas "직장인 재테크" -n 10        # topics.txt에 주제 10개 추가
-python -m studio batch -n 1 --upload                 # 1편 만들어 비공개로 업로드
-python -m studio batch -n 2 --upload --publish-at 18:00   # 오늘 18시, 내일 18시 예약 공개
+python -m studio upload <폴더이름>                      # 승인한 영상 1편, 비공개로 업로드
+python -m studio upload <폴더이름> --publish-at 18:00   # 다음 18시(한국 시간) 예약 공개
+python -m studio upload --next                          # 가장 먼저 승인한 영상 1편
 ```
 
-## 4. GitHub에 비밀 값 등록
+승인(`approve`)하지 않았거나, 승인한 뒤 `script.md`를 고친 영상은 올라가지 않습니다.
+
+## 4. GitHub에 비밀 값 등록 (매일 자동 업로드를 쓸 때)
 
 저장소 **Settings → Secrets and variables → Actions**
 
 | 종류 | 이름 | 값 |
 |------|------|----|
-| Secret | `ANTHROPIC_API_KEY` | Claude API 키 |
 | Secret | `YOUTUBE_TOKEN` | `.secrets/youtube_token.json` 파일 내용 전체 |
-| Secret (선택) | `PEXELS_API_KEY` | 있으면 스톡 사진 배경 사용 |
-| Variable | `CHANNEL_NICHE` | 채널 분야. 주제가 5개 미만이면 자동으로 추천받아 채움 |
-| Variable | `ENABLE_DAILY` | `true`로 두면 매일 09:17(한국 시간) 자동 실행 |
-| Variable (선택) | `DAILY_COUNT` | 하루에 만들 개수 (기본 1) |
+| Secret (선택) | `PEXELS_API_KEY` | 스톡 사진 배경으로 승인한 영상이 있을 때 |
+| Variable | `ENABLE_DAILY` | `true`로 두면 매일 09:17(한국 시간) 실행 |
 | Variable (선택) | `PUBLISH_AT` | 예약 공개 시각, 예: `18:00` |
 | Variable (선택) | `YOUTUBE_PRIVACY` | `private` / `unlisted` / `public` (기본 `private`) |
-| Variable (선택) | `TTS_VOICE` | 기본 `ko-KR-SunHiNeural`, 남성 `ko-KR-InJoonNeural` |
 
-## 5. 실행
+Claude API 키는 GitHub에 넣지 않아도 됩니다. 대본 작업은 내 컴퓨터에서만 합니다.
 
-**Actions → 매일 쇼츠 생성·업로드 → Run workflow**로 먼저 수동 실행해 보세요.
-만든 영상은 실행 결과의 *Artifacts*에서 14일간 받을 수 있고, 대본과 주제 기록은 저장소에 자동 커밋됩니다.
+## 5. 매일 실행 방식
+
+1. 내 컴퓨터에서 `approve`까지 하고, 프로젝트 폴더(`projects/<이름>/`)를 커밋·푸시합니다.
+2. 매일 09:17에 GitHub Actions가 가장 먼저 승인한 영상 1편을 **같은 대본·음성·배경 설정으로 다시 렌더링**해 올립니다.
+   (영상 파일은 git에 올리지 않기 때문입니다. 배경 음악은 `assets/` 안에 두어야 함께 렌더링됩니다.)
+3. 업로드 기록(`meta.json`의 상태와 링크)이 저장소에 자동 커밋됩니다. 승인된 영상이 없으면 그날은 건너뜁니다.
+
+**Actions → 승인된 쇼츠 업로드 → Run workflow**로 언제든 수동 실행할 수 있습니다.
 
 ## 꼭 알아둘 제한
 

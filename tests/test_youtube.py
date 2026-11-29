@@ -5,32 +5,9 @@ from pathlib import Path
 from unittest import mock
 
 from studio import cli
-from studio.auto import queue, youtube
-
-
-class QueueTest(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        root = Path(self.tmp.name)
-        self.q, self.d = root / "topics.txt", root / "done.txt"
-        self.q.write_text("# 주석\n물 마시기\n스트레칭\n", encoding="utf-8")
-        patcher = mock.patch.multiple(queue, QUEUE=self.q, DONE=self.d)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
-    def tearDown(self):
-        self.tmp.cleanup()
-
-    def test_read_skips_comments(self):
-        self.assertEqual(queue.read_queue(self.q), ["물 마시기", "스트레칭"])
-
-    def test_add_dedupes_against_queue_and_done(self):
-        queue.mark_done("물 마시기", "url", self.q, self.d)
-        added = queue.add_topics(["물 마시기", "스트레칭", " 아침  산책 ", "아침 산책"], self.q)
-        self.assertEqual(added, ["아침 산책"])
-        self.assertEqual(queue.read_queue(self.q), ["스트레칭", "아침 산책"])
-        self.assertEqual(queue.done_topics(self.d), ["물 마시기"])
-        self.assertIn("# 주석", self.q.read_text(encoding="utf-8"))
+from studio import core
+from studio.auto import youtube
+from tests.test_auto import ProjectFlowBase, sample_script
 
 
 class PublishAtTest(unittest.TestCase):
@@ -83,6 +60,45 @@ class UploadTest(unittest.TestCase):
     def test_missing_token(self):
         with self.assertRaises(youtube.UploadError):
             youtube._credentials(Path("/nonexistent/token.json"))
+
+
+class UploadGateTest(ProjectFlowBase):
+    def _approve(self):
+        (self.folder / "script.md").write_text(sample_script().to_markdown(), encoding="utf-8")
+        video = self.root / "exports" / f"{self.folder.name}.mp4"
+        video.write_bytes(b"fake")
+        meta = core.read_meta(self.folder)
+        meta.update(status="review", output=str(video.relative_to(self.root)))
+        core.write_meta(self.folder, meta)
+        from studio.auto.pipeline import approve
+
+        approve(self.folder)
+
+    def test_unapproved_is_refused(self):
+        with mock.patch.object(youtube, "upload") as up:
+            with self.assertRaises(youtube.UploadError):
+                youtube.upload_project(self.folder, log=lambda *_: None)
+            up.assert_not_called()
+
+    def test_edited_after_approval_is_refused(self):
+        self._approve()
+        md = self.folder / "script.md"
+        md.write_text(md.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+        with mock.patch.object(youtube, "upload") as up:
+            with self.assertRaises(youtube.UploadError):
+                youtube.upload_project(self.folder, log=lambda *_: None)
+            up.assert_not_called()
+
+    def test_approved_uploads_once(self):
+        self._approve()
+        self.assertEqual(youtube.next_approved(), self.folder)
+        with mock.patch.object(youtube, "upload", return_value="vid1"):
+            url = youtube.upload_project(self.folder, log=lambda *_: None)
+        self.assertEqual(url, "https://youtube.com/shorts/vid1")
+        self.assertEqual(core.read_meta(self.folder)["status"], "published")
+        self.assertIsNone(youtube.next_approved())
+        with self.assertRaises(youtube.UploadError):
+            youtube.upload_project(self.folder, log=lambda *_: None)
 
 
 if __name__ == "__main__":

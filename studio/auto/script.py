@@ -1,25 +1,31 @@
-"""대본 생성: Claude API 또는 오프라인 템플릿."""
+"""대본: 내가 쓴 이야기·초안(story.md)을 장면별 쇼츠 대본(script.md)으로 만든다."""
 
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from pydantic import BaseModel, Field
 
 MODEL = "claude-opus-5-5"
 
-SYSTEM_PROMPT = """\
-당신은 조회수가 잘 나오는 세로형 쇼츠(YouTube Shorts, Reels, TikTok) 대본 작가입니다.
+POLISH_PROMPT = """\
+당신은 쇼츠 편집 작가입니다. 크리에이터가 직접 쓴 이야기와 초안을 세로형 쇼츠 대본으로 다듬습니다.
+이 영상의 주인은 크리에이터입니다. 당신은 받아 적고 다듬는 역할만 합니다.
 
-대본 규칙:
-- 첫 장면은 1~3초 안에 시청자를 멈추게 하는 훅입니다. 질문, 반전, 놀라운 사실 중 하나로 시작하세요.
-- 장면마다 내레이션은 1~2문장, 말로 읽기 편한 구어체로 씁니다.
-- 마지막 장면은 짧은 CTA(저장, 팔로우, 댓글 유도)입니다.
-- 사실이 불확실한 숫자나 통계는 지어내지 마세요.
-- headline은 화면 상단에 크게 들어갈 2~8글자 키워드입니다.
-- visual_query는 스톡 사진 검색에 쓸 짧은 영어 키워드입니다 (예: "morning coffee window").
-- 한국어 내레이션은 1초에 약 6~7글자로 읽힌다고 보고 목표 길이에 맞추세요.
+반드시 지킬 것:
+- 크리에이터의 경험, 의견, 표현, 말투를 그대로 살립니다. 1인칭 이야기는 1인칭으로 둡니다.
+- 초안에 없는 사실, 숫자, 경험, 의견을 새로 만들지 않습니다. 빠진 정보가 필요하면 review_notes에 질문으로 남깁니다.
+- 초안의 핵심 문장은 가능한 한 원문 그대로 씁니다. 바꾼 곳은 review_notes에 적습니다.
+- 재테크·건강·의료·법률 내용이 있으면 단정하지 말고 개인 경험으로 표현하며, review_notes에 확인이 필요하다고 적습니다.
+
+다듬는 방법:
+- 첫 장면은 1~3초 안에 시선을 끄는 훅으로, 초안 속 가장 흥미로운 순간이나 말을 앞으로 가져옵니다.
+- 장면마다 내레이션은 1~2문장, 소리 내어 읽기 편하게 씁니다.
+- 마지막 장면은 크리에이터 말투로 된 짧은 마무리입니다.
+- headline은 화면 상단 2~8글자 키워드, visual_query는 배경 사진 검색용 짧은 영어 키워드입니다.
+- 한국어 내레이션은 1초에 약 6~7글자로 읽힌다고 보고 목표 길이에 맞춥니다.
 """
 
 
@@ -31,9 +37,13 @@ class Scene(BaseModel):
 
 class ShortScript(BaseModel):
     title: str = Field(description="영상 제목, 40자 이내")
-    scenes: list[Scene] = Field(description="장면 목록. 첫 장면은 훅, 마지막은 CTA")
+    scenes: list[Scene] = Field(description="장면 목록. 첫 장면은 훅, 마지막은 마무리")
     description: str = Field(description="업로드용 설명 1~2문장")
     hashtags: list[str] = Field(description="# 포함 해시태그 3~8개")
+    review_notes: list[str] = Field(
+        default_factory=list,
+        description="크리에이터가 검토할 것: 바꾼 표현, 확인이 필요한 내용, 빠진 정보에 대한 질문",
+    )
 
     def save(self, path: Path) -> None:
         path.write_text(
@@ -46,12 +56,74 @@ class ShortScript(BaseModel):
         return cls.model_validate_json(path.read_text(encoding="utf-8"))
 
     def to_markdown(self) -> str:
-        lines = [f"# {self.title}", ""]
+        lines = [
+            f"# {self.title}",
+            "",
+            "<!-- 자유롭게 고치세요. 장면 추가·삭제·순서 변경도 됩니다.",
+            "     '## 장면 N — 키워드' 제목 줄과 '_화면: 영어 키워드_' 줄 형식만 지켜 주세요.",
+            "     다 고쳤으면: python -m studio render <폴더이름> -->",
+            "",
+        ]
         for i, scene in enumerate(self.scenes, 1):
             lines += [f"## 장면 {i} — {scene.headline}", scene.narration,
                       f"_화면: {scene.visual_query}_", ""]
         lines += ["## 설명", self.description, "", " ".join(self.hashtags), ""]
+        if self.review_notes:
+            lines += ["## 검토 메모 (영상에는 안 들어갑니다)",
+                      *[f"- {n}" for n in self.review_notes], ""]
         return "\n".join(lines)
+
+    @classmethod
+    def from_markdown(cls, text: str) -> "ShortScript":
+        """script.md(사람이 고친 대본)를 읽는다."""
+        text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+        title, scenes, description, hashtags, notes = "", [], "", [], []
+        section, body = None, []
+
+        def flush():
+            nonlocal description, hashtags
+            if section is None:
+                return
+            kind, headline = section
+            content = [l.strip() for l in body if l.strip()]
+            if kind == "scene":
+                visual = next((re.sub(r"^_?화면:\s*|_$", "", l) for l in content
+                               if re.match(r"^_?화면:", l)), "")
+                narration = " ".join(l for l in content if not re.match(r"^_?화면:", l))
+                if narration:
+                    scenes.append(Scene(narration=narration, headline=headline,
+                                        visual_query=visual.strip() or headline))
+            elif kind == "desc":
+                tags = [l for l in content if l.startswith("#")]
+                hashtags = [t for l in tags for t in l.split() if t.startswith("#")]
+                description = " ".join(l for l in content if not l.startswith("#"))
+            elif kind == "notes":
+                notes.extend(l.lstrip("- ").strip() for l in content)
+
+        for line in text.splitlines():
+            if line.startswith("# ") and not title:
+                title = line[2:].strip()
+                continue
+            m = re.match(r"^##\s+(.*)$", line)
+            if m:
+                flush()
+                heading, body = m.group(1).strip(), []
+                sm = re.match(r"^장면\s*\d*\s*[—\-–:]?\s*(.*)$", heading)
+                if sm:
+                    section = ("scene", sm.group(1).strip())
+                elif heading.startswith("설명"):
+                    section = ("desc", "")
+                elif heading.startswith("검토 메모"):
+                    section = ("notes", "")
+                else:
+                    section = None
+                continue
+            body.append(line)
+        flush()
+        if not scenes:
+            raise ValueError("script.md에서 장면을 찾지 못했습니다. '## 장면 1 — 키워드' 형식을 확인하세요.")
+        return cls(title=title or "제목 없음", scenes=scenes, description=description,
+                   hashtags=hashtags, review_notes=notes)
 
 
 class ScriptError(RuntimeError):
@@ -79,7 +151,7 @@ def _ask_claude(system: str, request: str, output_format):
     except TypeError as err:  # 키·토큰·로그인 프로필이 모두 없을 때 SDK가 요청 전에 던진다
         raise ScriptError(
             "Claude API 인증 정보가 없습니다. ANTHROPIC_API_KEY를 설정하거나 "
-            "`--offline`으로 기본 대본을 사용하세요."
+            "`--as-is`로 초안을 그대로 쓰세요."
         ) from err
     except anthropic.AuthenticationError as err:
         raise ScriptError("Claude API 키가 없거나 잘못되었습니다. ANTHROPIC_API_KEY를 설정하세요.") from err
@@ -97,14 +169,29 @@ def _ask_claude(system: str, request: str, output_format):
     return response.parsed_output
 
 
-def generate_with_claude(topic: str, duration: int = 30, tone: str = "친근하고 빠른") -> ShortScript:
+def polish_draft(story: str, duration: int = 30, tone: str = "") -> ShortScript:
+    """내가 쓴 이야기·초안을 Claude가 장면별 대본으로 다듬는다 (내용은 그대로)."""
     request = (
-        f"주제: {topic}\n"
-        f"목표 길이: 약 {duration}초 (장면 {max(4, duration // 6)}~{max(5, duration // 4)}개)\n"
-        f"말투: {tone}\n"
-        "위 규칙대로 쇼츠 대본을 작성하세요."
+        f"목표 길이: 약 {duration}초\n"
+        + (f"원하는 분위기: {tone}\n" if tone else "")
+        + "\n아래는 크리에이터가 직접 쓴 이야기와 초안입니다.\n"
+        "<draft>\n" + story.strip() + "\n</draft>"
     )
-    return _ask_claude(SYSTEM_PROMPT, request, ShortScript)
+    return _ask_claude(POLISH_PROMPT, request, ShortScript)
+
+
+def draft_as_is(story: str, title: str) -> ShortScript:
+    """AI 없이 초안을 그대로 장면으로 나눈다: 빈 줄로 나뉜 문단 하나 = 장면 하나."""
+    body = re.sub(r"<!--.*?-->", "", story, flags=re.S)
+    paragraphs = [" ".join(l.strip() for l in block.splitlines() if l.strip() and not l.startswith("#"))
+                  for block in re.split(r"\n\s*\n", body)]
+    paragraphs = [p for p in paragraphs if p]
+    if not paragraphs:
+        raise ValueError("story.md에 내용이 없습니다. 이야기와 초안을 먼저 써 주세요.")
+    scenes = [Scene(narration=p, headline="", visual_query=title)
+              for p in paragraphs]
+    return ShortScript(title=title, scenes=scenes, description="", hashtags=["#shorts"],
+                       review_notes=["AI 없이 초안을 문단별로 나눴습니다. 키워드와 설명을 채워 주세요."])
 
 
 IDEAS_PROMPT = """\
@@ -126,21 +213,3 @@ def suggest_topics(niche: str, count: int = 10, exclude: list[str] | None = None
     done = "\n".join(f"- {t}" for t in (exclude or [])[-100:]) or "(없음)"
     request = f"채널 분야: {niche}\n주제 {count}개를 제안하세요.\n\n이미 다룬 주제:\n{done}"
     return _ask_claude(IDEAS_PROMPT, request, TopicIdeas).topics[:count]
-
-
-def offline_script(topic: str, duration: int = 30) -> ShortScript:
-    """API 없이 쓰는 기본 대본 (파이프라인 테스트, 직접 고쳐 쓰기용)."""
-    scenes = [
-        Scene(narration=f"{topic}, 아직도 모르고 계신가요?", headline="잠깐!", visual_query="surprised person"),
-        Scene(narration=f"오늘은 {topic}에 대해 딱 핵심만 알려드릴게요.", headline="핵심 정리", visual_query="notebook desk"),
-        Scene(narration="첫 번째, 작은 것부터 바로 시작하세요.", headline="첫째", visual_query="first step"),
-        Scene(narration="두 번째, 매일 같은 시간에 반복하세요.", headline="둘째", visual_query="clock routine"),
-        Scene(narration="세 번째, 기록하면 변화가 눈에 보입니다.", headline="셋째", visual_query="journal writing"),
-        Scene(narration="도움이 됐다면 저장하고 팔로우해 주세요!", headline="저장 필수", visual_query="smartphone like"),
-    ]
-    return ShortScript(
-        title=f"{topic} 핵심 3가지",
-        scenes=scenes,
-        description=f"{topic}, 이것만 알면 됩니다.",
-        hashtags=["#shorts", "#꿀팁", "#자기계발"],
-    )
