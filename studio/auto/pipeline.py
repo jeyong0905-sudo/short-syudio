@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -18,7 +19,7 @@ PAD = 0.25  # 장면 끝 여유 (초)
 class Options:
     tts: str = "edge"              # edge | silent
     voice: str = DEFAULT_VOICE
-    visuals: str = "gradient"      # gradient | pexels
+    visuals: str = "gradient"      # gradient | pexels | higgsfield
     music: Path | None = None
     log: Callable[..., None] = field(default=print)
 
@@ -86,14 +87,7 @@ def render_project(folder: Path, opts: Options | None = None) -> Path:
         duration = speech + PAD
 
         bg = build / f"bg{i:02d}.png"
-        if opts.visuals == "pexels":
-            try:
-                frames.pexels_background(scene.visual_query, bg)
-            except Exception as err:  # 네트워크·검색 실패 시 그라디언트로 대체
-                opts.log(f"  Pexels 실패, 그라디언트 사용: {err}")
-                frames.gradient_background(scene.visual_query, bg)
-        else:
-            frames.gradient_background(f"{script.title}-{i}", bg)
+        make_background(opts, scene.visual_query, f"{script.title}-{i}", i, bg)
 
         overlays = []
         if scene.headline:
@@ -132,6 +126,26 @@ def render_project(folder: Path, opts: Options | None = None) -> Path:
     opts.log(f"완료: {out.relative_to(core.ROOT)} ({tts.audio_duration(out):.1f}초)")
     opts.log(f"영상을 확인했으면: python -m studio approve {folder.name}")
     return out
+
+
+HIGGSFIELD_MAX_IMAGES = int(os.environ.get("HIGGSFIELD_MAX_IMAGES", "8"))  # 영상 한 편당 크레딧 상한
+
+
+def make_background(opts: Options, query: str, seed: str, index: int, out: Path) -> Path:
+    """배경 한 장. 사진·AI가 실패하면 그라디언트로 대신한다 (영상 제작은 멈추지 않음)."""
+    try:
+        if opts.visuals == "pexels":
+            return frames.pexels_background(query, out)
+        if opts.visuals == "higgsfield":
+            if index > HIGGSFIELD_MAX_IMAGES:  # 상한을 넘으면 앞 그림을 돌려 쓴다
+                prev = out.with_name(f"bg{(index - 1) % HIGGSFIELD_MAX_IMAGES + 1:02d}.png")
+                out.write_bytes(prev.read_bytes())
+                return out
+            opts.log(f"  AI 그림 그리는 중 (Higgsfield): {query}")
+            return frames.higgsfield_background(query, out)
+    except Exception as err:
+        opts.log(f"  배경 만들기 실패, 기본 배경 사용: {err}")
+    return frames.gradient_background(seed, out)
 
 
 def _relative(path: Path | None) -> str | None:

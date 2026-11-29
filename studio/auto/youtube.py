@@ -126,7 +126,17 @@ def upload_project(folder: Path, privacy: str = "private", publish_at: datetime 
         raise UploadError("승인한 뒤 script.md가 바뀌었습니다. 다시 render → 확인 → approve 하세요.")
 
     video = core.ROOT / meta.get("output", f"exports/{folder.name}.mp4")
-    if not video.is_file():  # 다른 컴퓨터(GitHub Actions 등)에서는 승인된 대본으로 다시 렌더링
+    if not video.is_file() and meta.get("preview_asset") and os.environ.get("GITHUB_REPOSITORY"):
+        # 폰에서 만든 영상: 내가 확인한 미리보기 파일을 그대로 받는다
+        from studio.mobile import GitHub
+
+        log("확인한 미리보기 영상을 받는 중…")
+        GitHub(os.environ["GITHUB_REPOSITORY"]).download_preview(meta["preview_asset"], video)
+    if not video.is_file():
+        visuals = (meta.get("render") or {}).get("visuals", "gradient")
+        if visuals != "gradient":  # 사진·AI 배경은 다시 그리면 내가 본 것과 달라진다
+            raise UploadError("확인한 영상 파일이 없습니다. 사진·AI 배경은 다시 만들면 달라지므로 "
+                              "이 컴퓨터에서 다시 render → 확인 → approve 해 주세요.")
         log("영상 파일이 없어 승인된 대본과 같은 설정으로 다시 렌더링합니다.")
         video = render_project(folder, options_from_meta(meta, log))
     script_path = folder / "script.json"

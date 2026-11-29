@@ -11,16 +11,22 @@
 2. **GitHub 토큰 만들기** — <https://github.com/settings/personal-access-tokens/new>
    - Repository access: **Only select repositories** → `short-syudio`
    - Permissions(Repository): **Issues** 읽기·쓰기, **Secrets** 읽기·쓰기, **Variables** 읽기·쓰기, **Contents** 읽기
-3. **앱 → ⚙️ 설정**에서 토큰을 넣고 *연결하기*. 토큰은 이 폰에만 저장됩니다.
+   - Expiration: **90일** 이하 권장
+3. **앱 → ⚙️ 설정**에서 토큰과 **앱 잠금 비밀번호**(숫자 6자리 이상)를 넣고 *연결하기*.
+   토큰은 이 비밀번호로 암호화해서 이 폰에만 저장되고, 5분 동안 안 쓰면 자동으로 잠깁니다.
 4. **키 보관함**에 키를 넣습니다. 저장소 Secrets에 암호화돼서 들어가고, 넣은 뒤에는 다시 볼 수 없습니다.
    - **Claude API 키** — 대본 다듬기·요청대로 고치기 (<https://console.anthropic.com/settings/keys>)
    - **YouTube 토큰** — 업로드용. 컴퓨터에서 한 번 만들어 붙여 넣습니다 ([youtube.md](youtube.md) 1~2단계, `.secrets/youtube_token.json` 내용 전체)
-   - **Pexels 키** (선택) — 배경에 스톡 사진
+   - **Higgsfield 키** (선택) — AI 그림 배경. <https://cloud.higgsfield.ai/> 에서 API Key와 Secret을 만들어 두 칸에 넣습니다. 크레딧이 듭니다
+   - **Pexels 키** (선택) — 배경에 무료 스톡 사진
 5. Safari/Chrome 공유 메뉴 → **홈 화면에 추가**. 이제 앱 아이콘으로 엽니다.
 
 ## 쓰는 법
 
-🎬 **만들기** → 주제 → 이야기(🎤 말로 해도 됨) → 길이·목소리·분위기 → **영상 만들기**
+🎬 **만들기** → 주제 → 이야기(🎤 말로 해도 됨) → 길이·목소리·**배경**·분위기 → **영상 만들기**
+
+배경: 🎨 기본(무료) · 📷 사진(Pexels, 무료) · ✨ AI 그림(Higgsfield, 장면마다 그림 1장, 한 편에 최대 8장).
+AI 그림이 실패하거나 부적절한 내용으로 거절되면 그 장면은 기본 배경으로 대신합니다.
 
 3~5분 뒤 영상이 나오면 앱에서 바로 재생됩니다.
 
@@ -30,6 +36,11 @@
 
 🏠 **홈**에서 만든 영상 수에 따라 레벨이 오르고, 확인할 영상과 올린 영상을 볼 수 있습니다.
 ⚙️ **설정 → 업로드 설정**에서 공개 범위와 예약 공개 시각을 정합니다.
+
+## 보안
+
+자세한 내용은 [SECURITY.md](../SECURITY.md). 요약하면 GitHub 토큰은 앱 비밀번호로 암호화해 폰에만,
+나머지 키는 저장소 Secrets에 암호화해서 들어가고 다시 볼 수 없습니다. 저장소 주인의 요청만 처리합니다.
 
 ## 알아둘 점
 

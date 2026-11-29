@@ -24,8 +24,9 @@
     return "jeyong0905-sudo/short-syudio";
   }
 
+  store.set("token", ""); // 예전 버전의 평문 토큰은 지운다
   const S = {
-    token: store.get("token"),
+    token: "", // 메모리에만. 기기에는 비밀번호로 암호화한 금고(vault)만 저장
     repo: store.get("repo") || defaultRepo(),
     login: store.get("login"),
     private: store.get("private") === "1",
@@ -35,9 +36,74 @@
     poll: null,
   };
 
+  // ── 토큰 금고: PBKDF2(60만 회) + AES-GCM, 비밀번호는 저장하지 않음 ──
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  const b64 = (u8) => btoa(String.fromCharCode(...u8));
+  const unb64 = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
+  async function vaultKey(pin, salt) {
+    const base = await crypto.subtle.importKey("raw", enc.encode(pin), "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: 600000, hash: "SHA-256" },
+      base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  }
+  async function sealToken(token, pin) {
+    const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await vaultKey(pin, salt), enc.encode(token)));
+    store.set("vault", JSON.stringify({ v: 1, salt: b64(salt), iv: b64(iv), ct: b64(ct) }));
+    store.set("fails", "");
+  }
+  async function openVault(pin) {
+    const v = JSON.parse(store.get("vault"));
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(v.iv) }, await vaultKey(pin, unb64(v.salt)), unb64(v.ct));
+    return dec.decode(pt);
+  }
+  const hasVault = () => !!store.get("vault");
+  const MAX_FAILS = 5, LOCK_AFTER_MS = 5 * 60 * 1000;
+
+  function lock() {
+    S.token = ""; S.secrets = new Set(); stopPoll();
+    $("#pin").value = ""; msg($("#pin-msg"), "");
+    go("lock");
+  }
+  async function unlock() {
+    const pin = $("#pin").value;
+    if (!pin) return $("#pin").focus();
+    $("#unlock").disabled = true;
+    try {
+      S.token = await openVault(pin);
+      store.set("fails", "");
+      $("#pin").value = "";
+      go("home");
+      loadSecrets().then(refreshPolishDefault);
+    } catch {
+      const fails = Number(store.get("fails") || 0) + 1;
+      if (fails >= MAX_FAILS) { wipe(); msg($("#pin-msg"), "비밀번호를 5번 틀려서 토큰을 지웠어요. 설정에서 다시 연결해 주세요.", "err"); setTimeout(() => go("settings"), 1800); }
+      else { store.set("fails", String(fails)); msg($("#pin-msg"), `비밀번호가 틀렸어요. (${MAX_FAILS - fails}번 남음)`, "err"); }
+      $("#pin").value = "";
+    } finally { $("#unlock").disabled = false; }
+  }
+  function wipe() {
+    ["vault", "fails", "login", "private", "token"].forEach((k) => store.set(k, ""));
+    Object.assign(S, { token: "", login: "", private: false, secrets: new Set() });
+    setConn();
+  }
+  $("#unlock").addEventListener("click", unlock);
+  $("#pin").addEventListener("keydown", (e) => { if (e.key === "Enter") unlock(); });
+  $("#forgot").addEventListener("click", () => {
+    if (!confirm("이 기기의 연결을 지우고 다시 연결할까요? (저장소의 키와 영상은 그대로예요)")) return;
+    wipe(); go("settings");
+  });
+  // 자동 잠금: 5분 넘게 다른 앱에 있거나, 5분 동안 아무것도 안 하면
+  let hiddenAt = 0, lastActive = Date.now();
+  ["pointerdown", "keydown"].forEach((ev) => document.addEventListener(ev, () => (lastActive = Date.now()), { passive: true }));
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) hiddenAt = Date.now();
+    else if (S.token && hiddenAt && Date.now() - hiddenAt > LOCK_AFTER_MS) lock();
+  });
+  setInterval(() => { if (S.token && Date.now() - lastActive > LOCK_AFTER_MS && !S.poll) lock(); }, 30000);
+
   // ── GitHub API ────────────────────────────────────────────────
   async function gh(path, { method = "GET", body, raw } = {}) {
-    if (!S.token) throw new Error("설정에서 GitHub 토큰을 먼저 넣어 주세요.");
+    if (!S.token) throw new Error(hasVault() ? "잠겨 있어요. 비밀번호로 열어 주세요." : "설정에서 GitHub 토큰을 먼저 넣어 주세요.");
     const res = await fetch(API + path, {
       method,
       headers: {
@@ -48,6 +114,7 @@
       },
       body: body ? JSON.stringify(body) : undefined,
     });
+    if (res.status === 401) { if (hasVault()) setTimeout(() => toast("토큰이 만료됐거나 취소됐어요. 설정에서 새 토큰을 넣어 주세요.", 5000)); }
     if (raw) return res;
     if (res.status === 204) return null;
     const data = await res.json().catch(() => ({}));
@@ -64,10 +131,10 @@
   const R = () => `/repos/${S.repo}`;
 
   // ── 이슈 형식 (studio/mobile.py와 같은 양식) ───────────────────
-  function issueBody({ topic, story, length, polish, voice, tone }) {
+  function issueBody({ topic, story, length, polish, voice, tone, background }) {
     const f = (k, v) => `### ${k}\n\n${v || "_No response_"}\n`;
     return [f("주제", topic), f("이야기", story), f("길이", length),
-      f("Claude가 다듬기", polish ? "예" : "아니요 (내 이야기 그대로)"), f("목소리", voice), f("분위기", tone)].join("\n");
+      f("Claude가 다듬기", polish ? "예" : "아니요 (내 이야기 그대로)"), f("목소리", voice), f("분위기", tone), f("배경", background || "기본")].join("\n");
   }
   const isShorts = (i) => !i.pull_request && /### 주제/.test(i.body || "") && /### 이야기/.test(i.body || "");
   const topicOf = (i) => ((i.body || "").match(/### 주제\s+([^\n]+)/) || [])[1] || i.title.replace(/^🎬\s*/, "");
@@ -103,6 +170,7 @@
 
   // ── 화면 전환 ─────────────────────────────────────────────────
   function go(view) {
+    if (view !== "lock" && view !== "settings" && hasVault() && !S.token) view = "lock";
     $$("[data-view]").forEach((el) => (el.hidden = el.dataset.view !== view));
     $$("[data-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tab === view));
     if (view !== "detail") stopPoll();
@@ -122,10 +190,10 @@
   function msg(el, text, kind = "") { el.textContent = text || ""; el.className = "msg " + kind; }
 
   function setConn() {
-    const ok = !!(S.token && S.login);
+    const ok = !!(S.login && hasVault());
     $("#conn").textContent = ok ? `● ${S.login}` : "연결 전";
     $("#conn").classList.toggle("ok", ok);
-    $("#setup-card").hidden = ok;
+    $("#setup-card").hidden = ok || hasVault();
   }
 
   // ── 홈: 레벨·목록 ─────────────────────────────────────────────
@@ -155,7 +223,7 @@
     $("#hero-title").textContent = wait ? `확인할 영상이 ${wait}편 있어요` : made ? "다음 이야기를 들려주세요" : "첫 쇼츠를 만들어 볼까요?";
     $("#st-made").textContent = made; $("#st-pub").textContent = pub; $("#st-wait").textContent = wait;
 
-    const list = $("#list"); list.innerHTML = "";
+    const list = $("#list"); list.replaceChildren();
     $("#list-empty").hidden = items.length > 0;
     for (const x of items) {
       const [emo, label] = LABEL[x.status.kind] || ["•", x.status.kind];
@@ -184,7 +252,7 @@
     step(to);
   }));
   $("#topic").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); $('[data-step-go="2"]').click(); } });
-  for (const id of ["#len", "#voice"]) {
+  for (const id of ["#len", "#voice", "#bg"]) {
     $(id).addEventListener("click", (e) => {
       const b = e.target.closest("button"); if (!b) return;
       $$(id + " button").forEach((x) => x.classList.toggle("sel", x === b));
@@ -192,7 +260,17 @@
   }
   const picked = (id) => ($(id + " button.sel") || {}).dataset?.v;
 
+  function refreshBackgrounds() {
+    $$("#bg button[data-need]").forEach((b) => {
+      b.disabled = !S.secrets.has(b.dataset.need);
+      if (b.disabled && b.classList.contains("sel")) { b.classList.remove("sel"); $('#bg [data-v="기본"]').classList.add("sel"); }
+    });
+    const missing = $$("#bg button:disabled").map((b) => b.textContent.trim());
+    $("#bg-hint").textContent = missing.length ? `${missing.join(", ")}: 설정 → 키 보관함에 키를 넣으면 쓸 수 있어요.` : "";
+  }
+
   function refreshPolishDefault() {
+    refreshBackgrounds();
     const has = S.secrets.has("ANTHROPIC_API_KEY");
     if (S.token && S.secrets.size === 0) return; // 아직 확인 전이면 그대로
     $("#polish").checked = has;
@@ -200,6 +278,8 @@
   }
 
   $("#make-go").addEventListener("click", async () => {
+    const background = picked("#bg");
+    if (background.startsWith("AI") && !confirm("AI 그림 배경은 Higgsfield 크레딧을 써요 (영상 한 편에 그림 최대 8장). 만들까요?")) return;
     const btn = $("#make-go"); btn.disabled = true; msg($("#make-msg"), "");
     try {
       const topic = $("#topic").value.trim();
@@ -208,7 +288,7 @@
         body: {
           title: "🎬 " + topic,
           body: issueBody({ topic, story: $("#story").value.trim(), length: picked("#len"), voice: picked("#voice"),
-            polish: $("#polish").checked, tone: $("#tone").value.trim() }),
+            polish: $("#polish").checked, tone: $("#tone").value.trim(), background }),
         },
       });
       $("#topic").value = ""; $("#story").value = ""; $("#tone").value = "";
@@ -278,7 +358,7 @@
       startPoll();
       const elapsed = Math.max(0, (Date.now() - st.since) / 1000);
       $("#d-working-title").textContent = st.preview ? "요청대로 다시 만드는 중" : "영상을 만들고 있어요";
-      const ul = $("#stages"); ul.innerHTML = "";
+      const ul = $("#stages"); ul.replaceChildren();
       STAGES.forEach(([t, text], i) => {
         const next = STAGES[i + 1] ? STAGES[i + 1][0] : Infinity;
         const li = document.createElement("li");
@@ -298,7 +378,7 @@
     if (st.kind === "stopped") msg($("#d-msg"), "그만둔 영상이에요.");
     if (st.kind === "published") {
       $("#d-done-title").textContent = st.last.publish_at ? "예약했어요!" : "올렸어요!";
-      $("#d-done-text").innerHTML = "";
+      $("#d-done-text").replaceChildren();
       const a = document.createElement("a"); a.href = st.last.youtube; a.target = "_blank"; a.rel = "noopener"; a.textContent = "YouTube에서 보기 ▶";
       $("#d-done-text").append(a);
       if (sessionStorage.getItem("ss.cel") !== String(issue.number)) { confetti(); try { sessionStorage.setItem("ss.cel", issue.number); } catch {} }
@@ -311,7 +391,7 @@
   }
 
   async function showPreview(p) {
-    $("#d-notes").innerHTML = "";
+    $("#d-notes").replaceChildren();
     for (const n of p.notes || []) { const li = document.createElement("li"); li.textContent = n; $("#d-notes").append(li); }
     $("#d-script").textContent = p.script || "";
     if (videoKey === p.asset) return;
@@ -334,6 +414,8 @@
     await refreshDetail();
   }
   $("#d-allow").addEventListener("click", async (e) => {
+    const up = S.secrets.has("YOUTUBE_TOKEN");
+    if (!confirm(up ? "이 영상을 YouTube에 올릴까요?\n끝까지 보고 내용·자막·소리를 확인했는지 한 번 더 확인해 주세요." : "이 영상을 허락할까요?")) return;
     e.target.disabled = true;
     try { await comment("허락"); toast("허락했어요! 올리는 중 🚀"); } catch (err) { msg($("#d-msg"), err.message, "err"); }
     finally { e.target.disabled = false; }
@@ -373,35 +455,43 @@
       hint: "허락한 영상을 내 채널에 올릴 때 써요. 컴퓨터에서 한 번 만들어야 해요.",
       link: ["만드는 법", `https://github.com/${S.repo}/blob/HEAD/docs/youtube.md`],
       check: (v) => { try { return !!JSON.parse(v).refresh_token || "refresh_token이 없는 JSON이에요."; } catch { return "JSON 형식이 아니에요. 파일 내용 전체를 붙여 넣어 주세요."; } } },
+    { name: "HIGGSFIELD_KEY", title: "Higgsfield 키 (선택)", pair: ["API Key", "API Secret"],
+      hint: "AI 그림 배경에 써요. 크레딧이 들어요.", link: ["키 만들기", "https://cloud.higgsfield.ai/"],
+      check: (v) => /^[^\s:]+:[^\s:]+$/.test(v) || "API Key와 Secret을 둘 다 넣어 주세요." },
     { name: "PEXELS_API_KEY", title: "Pexels 키 (선택)", ph: "Pexels API 키", hint: "넣으면 배경에 무료 스톡 사진을 써요.",
       link: ["키 만들기", "https://www.pexels.com/api/"], check: () => true },
   ];
 
   function renderKeys() {
-    const box = $("#keys"); box.innerHTML = "";
+    const box = $("#keys"); box.replaceChildren();
     KEYS.forEach((k, i) => {
       if (i) box.append(Object.assign(document.createElement("hr"), { className: "sep" }));
       const wrap = document.createElement("div");
       wrap.innerHTML = `<div class="key"><b></b><span class="state"></span></div><p class="hint"></p>
-        <div class="key-edit">${k.area ? "<textarea class=\"mono\"></textarea>" : "<input type=\"password\" autocapitalize=\"off\" autocorrect=\"off\" spellcheck=\"false\">"}<button>저장</button></div><p class="msg"></p>`;
+        <div class="key-edit">${k.area ? "<textarea class=\"mono\" autocomplete=\"off\"></textarea>"
+          : k.pair ? "<div class=\"pair\"><input type=\"password\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\"><input type=\"password\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\"></div>"
+          : "<input type=\"password\" autocomplete=\"off\" autocapitalize=\"off\" autocorrect=\"off\" spellcheck=\"false\">"}<button>저장</button></div><p class="msg"></p>`;
       wrap.querySelector("b").textContent = k.title;
       const has = S.secrets.has(k.name);
       const state = wrap.querySelector(".state"); state.textContent = has ? "✓ 저장됨" : "비어 있음"; state.classList.toggle("ok", has);
       const hint = wrap.querySelector(".hint"); hint.textContent = k.hint + " ";
       const a = document.createElement("a"); a.href = k.link[1]; a.target = "_blank"; a.rel = "noopener"; a.textContent = k.link[0]; hint.append(a);
-      const field = wrap.querySelector("input, textarea"); field.placeholder = has ? "새 값으로 바꾸려면 입력" : k.ph;
+      const fields = [...wrap.querySelectorAll(".key-edit input, .key-edit textarea")];
+      fields.forEach((f, j) => (f.placeholder = has ? "새 값으로 바꾸려면 입력" : k.pair ? k.pair[j] : k.ph));
+      const field = fields[0];
       const out = wrap.querySelector(".msg");
       wrap.querySelector("button").addEventListener("click", async (e) => {
-        const v = field.value.trim();
-        if (!v) return field.focus();
+        const v = fields.map((f) => f.value.trim()).join(":").replace(/^:|:$/g, "");
+        if (!fields.every((f) => f.value.trim())) return fields.find((f) => !f.value.trim()).focus();
+        if (has && !confirm(`${k.title}를 새 값으로 바꿀까요? 이전 값은 지워져요.`)) return;
         const ok = k.check(v); if (ok !== true) return msg(out, ok, "err");
         e.target.disabled = true;
         try {
           const pk = await gh(`${R()}/actions/secrets/public-key`);
           await gh(`${R()}/actions/secrets/${k.name}`, { method: "PUT", body: { encrypted_value: window.encryptSecret(v, pk.key), key_id: pk.key_id } });
-          field.value = ""; S.secrets.add(k.name); renderKeys(); toast(`${k.title} 저장 완료 🔐`);
+          fields.forEach((f) => (f.value = "")); S.secrets.add(k.name); renderKeys(); refreshBackgrounds(); toast(`${k.title} 저장 완료 🔐`);
         } catch (err) { msg(out, err.message, "err"); }
-        finally { e.target.disabled = false; }
+        finally { e.target.disabled = false; fields.forEach((f) => (f.value = "")); }
       });
       box.append(wrap);
     });
@@ -426,7 +516,8 @@
   async function loadSettings() {
     $("#repo").value = S.repo;
     $("#token").value = "";
-    $("#token").placeholder = S.token ? "연결됨 — 바꾸려면 새 토큰 입력" : "github_pat_…";
+    $("#token").placeholder = hasVault() ? "연결됨 — 바꾸려면 새 토큰 입력" : "github_pat_…";
+    $("#new-pin").value = ""; $("#new-pin2").value = "";
     const connected = !!(S.token && S.login);
     $("#keys-card").hidden = !connected; $("#upload-card").hidden = !connected;
     if (!connected) return;
@@ -441,15 +532,22 @@
   $("#gh-save").addEventListener("click", async (e) => {
     const repo = $("#repo").value.trim().replace(/^https?:\/\/github\.com\//, "").replace(/\/$/, "");
     const token = $("#token").value.trim() || S.token;
+    const pin = $("#new-pin").value, pin2 = $("#new-pin2").value;
     if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return msg($("#gh-msg"), "저장소는 '아이디/저장소' 형식으로 적어 주세요.", "err");
     if (!token) return msg($("#gh-msg"), "GitHub 토큰을 넣어 주세요.", "err");
+    if (/^(ghp|gho|ghu|ghs)_/.test(token)) return msg($("#gh-msg"), "이 토큰은 권한이 너무 넓은 종류예요. 'Fine-grained' 토큰(github_pat_로 시작)을 이 저장소 하나에만 만들어 주세요.", "err");
+    if (!/^\d{6,20}$/.test(pin)) return msg($("#gh-msg"), "앱 잠금 비밀번호를 숫자 6자리 이상으로 정해 주세요.", "err");
+    if (/^(\d)\1+$/.test(pin) || "01234567890123456789".includes(pin) || "98765432109876543210".includes(pin)) return msg($("#gh-msg"), "같은 숫자나 연속된 숫자는 쓸 수 없어요.", "err");
+    if (pin !== pin2) return msg($("#gh-msg"), "두 비밀번호가 달라요.", "err");
     e.target.disabled = true; msg($("#gh-msg"), "확인하는 중…");
     const prev = { token: S.token, repo: S.repo };
     S.token = token; S.repo = repo;
     try {
       const [user, info] = await Promise.all([gh("/user"), gh(`/repos/${repo}`)]);
       S.login = user.login; S.private = !!info.private;
-      store.set("token", token); store.set("repo", repo); store.set("login", user.login); store.set("private", S.private ? "1" : "");
+      await sealToken(token, pin);
+      store.set("repo", repo); store.set("login", user.login); store.set("private", S.private ? "1" : "");
+      $("#token").value = ""; $("#new-pin").value = ""; $("#new-pin2").value = "";
       setConn();
       msg($("#gh-msg"), `✓ ${user.login} 님으로 연결했어요.` + (S.private ? "" :
         "\n⚠️ 공개 저장소라 이야기·대본·미리보기 영상을 누구나 볼 수 있어요. (API 키는 암호화돼서 안전합니다)"), S.private ? "ok" : "");
@@ -473,10 +571,9 @@
 
   $("#logout").addEventListener("click", () => {
     if (!confirm("이 기기에서 GitHub 연결을 끊을까요? (저장소의 키와 영상은 그대로 남아요)")) return;
-    ["token", "login", "private"].forEach((k) => store.set(k, ""));
-    Object.assign(S, { token: "", login: "", private: false, secrets: new Set() });
-    setConn(); loadSettings(); toast("연결을 끊었어요");
+    wipe(); loadSettings(); toast("연결을 끊었어요");
   });
+  $("#lock-now").addEventListener("click", () => { if (hasVault()) lock(); });
 
   // ── 축하 꽃가루 ───────────────────────────────────────────────
   function confetti() {
@@ -499,6 +596,5 @@
 
   // ── 시작 ─────────────────────────────────────────────────────
   setConn();
-  go(S.token ? "home" : "settings");
-  if (S.token) loadSecrets().then(refreshPolishDefault);
+  go(hasVault() ? "lock" : "settings");
 })();

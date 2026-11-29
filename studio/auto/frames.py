@@ -84,6 +84,40 @@ def pexels_background(query: str, out: Path) -> Path:
     return out
 
 
+HIGGSFIELD_IMAGE_MODEL = "bytedance/seedream/v4/text-to-image"
+HIGGSFIELD_STYLE = ("vertical 9:16 photo for a short-form video background, cinematic, "
+                    "no text, no letters, no watermark, no logos, no real people's faces")
+
+
+def higgsfield_background(prompt: str, out: Path) -> Path:
+    """Higgsfield AI로 장면 배경 그림을 만든다. HF_KEY(API키:시크릿) 필요, 크레딧이 듭니다."""
+    import higgsfield_client
+
+    if not (os.environ.get("HF_KEY") or (os.environ.get("HF_API_KEY") and os.environ.get("HF_API_SECRET"))):
+        raise RuntimeError("Higgsfield 키(HF_KEY)가 설정되지 않았습니다.")
+    controller = higgsfield_client.submit(
+        HIGGSFIELD_IMAGE_MODEL,
+        arguments={"prompt": f"{prompt}. {HIGGSFIELD_STYLE}", "resolution": "2K", "aspect_ratio": "9:16"},
+    )
+    last = None
+    for last in controller.poll_request_status():
+        pass
+    if not isinstance(last, higgsfield_client.Completed):
+        raise RuntimeError(f"Higgsfield 생성 실패 ({type(last).__name__})")
+    images = (controller.get() or {}).get("images") or []
+    if not images or not images[0].get("url"):
+        raise RuntimeError("Higgsfield 결과에 이미지가 없습니다.")
+    url = images[0]["url"]
+    if not url.startswith("https://"):
+        raise RuntimeError("Higgsfield 결과 주소가 올바르지 않습니다.")
+    with urllib.request.urlopen(url, timeout=60) as resp:
+        img = Image.open(BytesIO(resp.read(25 * 1024 * 1024))).convert("RGB")
+    img = ImageOps.fit(img, (W, H), Image.LANCZOS)
+    img = Image.blend(img, Image.new("RGB", (W, H)), 0.30)  # 자막이 잘 보이게
+    img.save(out)
+    return out
+
+
 def wrap(text: str, font: ImageFont.FreeTypeFont, max_width: int) -> list[str]:
     lines, line = [], ""
     for word in text.split():

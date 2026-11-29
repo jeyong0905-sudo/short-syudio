@@ -79,8 +79,8 @@ def _add_render_options(p: argparse.ArgumentParser) -> None:
                    help="음성 엔진 (edge: 무료 온라인 TTS, silent: 무음)")
     p.add_argument("--voice", default="ko-KR-SunHiNeural",
                    help="edge 음성 (예: ko-KR-InJoonNeural)")
-    p.add_argument("--visuals", choices=("gradient", "pexels"), default="gradient",
-                   help="배경 (pexels는 PEXELS_API_KEY 필요)")
+    p.add_argument("--visuals", choices=("gradient", "pexels", "higgsfield"), default="gradient",
+                   help="배경 (pexels: PEXELS_API_KEY, higgsfield: HF_KEY 필요·크레딧 사용)")
     p.add_argument("--music", type=Path, help="배경 음악 파일")
 
 

@@ -2,6 +2,8 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: https://github.com https://objects.githubusercontent.com https://release-assets.githubusercontent.com; connect-src https://api.github.com https://objects.githubusercontent.com https://release-assets.githubusercontent.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>쇼츠 스튜디오</title>
 <meta name="description" content="내 이야기로 쇼츠 만들기">
@@ -13,163 +15,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="쇼츠 스튜디오">
-<style>
-:root {
-  --bg: #15121f; --bg2: #1e1a2c; --card: #262138; --card2: #2f2945; --line: #3b3456;
-  --ink: #f5f2ff; --muted: #a9a2c4; --accent: #ff7a3d; --accent2: #ffb23d; --accent-ink: #1b1022;
-  --good: #4ee0a0; --warn: #ffcf5a; --bad: #ff6b81; --violet: #8f7bff;
-  --r: 20px;
-}
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) {
-    --bg: #f4f1fb; --bg2: #ebe6f7; --card: #ffffff; --card2: #f5f2fc; --line: #e0daf0;
-    --ink: #1d1830; --muted: #6c6488; --accent-ink: #ffffff;
-    --good: #12a46a; --warn: #b07800; --bad: #d63852; --violet: #6a55e8;
-  }
-}
-:root[data-theme="light"] {
-  --bg: #f4f1fb; --bg2: #ebe6f7; --card: #ffffff; --card2: #f5f2fc; --line: #e0daf0;
-  --ink: #1d1830; --muted: #6c6488; --accent-ink: #ffffff;
-  --good: #12a46a; --warn: #b07800; --bad: #d63852; --violet: #6a55e8;
-}
-* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; background: var(--bg); color: var(--ink); }
-body {
-  font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
-  min-height: 100dvh; padding: env(safe-area-inset-top) 16px calc(96px + env(safe-area-inset-bottom));
-}
-main { max-width: 520px; margin: 0 auto; }
-h1, h2, h3 { letter-spacing: -.02em; margin: 0; }
-p { margin: 0; }
-a { color: var(--accent2); }
-[hidden] { display: none !important; }
-
-.top { display: flex; align-items: center; gap: 10px; padding: 18px 0 14px; }
-.top img { width: 34px; height: 34px; border-radius: 9px; }
-.top h1 { font-size: 19px; flex: 1; }
-.pill { font-size: 12px; padding: 4px 10px; border-radius: 99px; background: var(--card); color: var(--muted); border: 1px solid var(--line); }
-.pill.ok { color: var(--good); border-color: currentColor; }
-
-.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 20px; }
-.card + .card, .stack > * + * { margin-top: 14px; }
-.eyebrow { font-size: 13px; font-weight: 700; color: var(--accent2); letter-spacing: .02em; }
-.hint { color: var(--muted); font-size: 14px; margin-top: 6px; }
-h2 { font-size: 22px; margin-top: 4px; }
-
-/* 레벨 카드 */
-.hero { background: linear-gradient(135deg, #ff7a3d, #ff4f7b 55%, #8f7bff); color: #fff; border: 0; position: relative; overflow: hidden; }
-.hero::after { content: ""; position: absolute; right: -40px; top: -40px; width: 160px; height: 160px; border-radius: 50%; background: rgb(255 255 255 / .12); }
-.hero .lv { font-size: 13px; font-weight: 700; opacity: .9; }
-.hero h2 { font-size: 26px; color: #fff; }
-.xp { height: 10px; border-radius: 10px; background: rgb(255 255 255 / .25); margin: 14px 0 6px; overflow: hidden; }
-.xp span { display: block; height: 100%; background: #fff; border-radius: 10px; transition: width .6s cubic-bezier(.2, .8, .2, 1); }
-.hero small { opacity: .9; font-size: 13px; }
-.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
-.stat { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px; text-align: center; }
-.stat b { display: block; font-size: 24px; }
-.stat small { color: var(--muted); font-size: 12px; }
-
-/* 버튼·입력 */
-button {
-  font: inherit; font-weight: 700; border: 0; border-radius: 16px; padding: 15px 18px; min-height: 52px; cursor: pointer;
-  background: var(--card2); color: var(--ink); transition: transform .08s ease;
-}
-button:active { transform: scale(.97); }
-button:disabled { opacity: .45; cursor: default; transform: none; }
-.primary { background: linear-gradient(135deg, var(--accent), #ff4f7b); color: #fff; box-shadow: 0 6px 20px rgb(255 90 80 / .35); }
-.good { background: var(--good); color: #062418; }
-.ghost { background: transparent; color: var(--muted); }
-.danger { background: transparent; color: var(--bad); }
-.row { display: flex; gap: 10px; margin-top: 16px; }
-.row > .primary, .row > .good { flex: 1; }
-.full { width: 100%; }
-input, textarea, select {
-  width: 100%; font: inherit; color: var(--ink); background: var(--bg2); border: 2px solid var(--line);
-  border-radius: 14px; padding: 13px 14px; outline: none;
-}
-input:focus, textarea:focus, select:focus { border-color: var(--accent); }
-textarea { min-height: 170px; resize: vertical; }
-textarea.mono { font: 13px/1.6 ui-monospace, Menlo, monospace; min-height: 120px; }
-label.f { display: block; font-size: 13px; color: var(--muted); margin: 14px 0 6px; font-weight: 600; }
-.chips { display: flex; gap: 8px; flex-wrap: wrap; }
-.chips button { min-height: 44px; padding: 10px 16px; background: var(--bg2); border: 2px solid var(--line); }
-.chips button.sel { border-color: var(--accent); color: var(--accent2); background: var(--card2); }
-.mic { margin-top: 10px; display: flex; gap: 10px; align-items: center; }
-.mic button { min-height: 44px; padding: 10px 16px; }
-.mic.rec button { background: var(--bad); color: #fff; animation: pulse 1.2s infinite; }
-@keyframes pulse { 50% { box-shadow: 0 0 0 8px rgb(255 107 129 / .2); } }
-.mic small { color: var(--muted); }
-.toggle { display: flex; gap: 12px; align-items: flex-start; margin-top: 16px; cursor: pointer; }
-.toggle input { width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--accent); flex: none; }
-.toggle small { display: block; color: var(--muted); font-size: 13px; }
-.dots { display: flex; gap: 6px; margin-bottom: 12px; }
-.dots span { flex: 1; height: 5px; border-radius: 5px; background: var(--line); }
-.dots span.on { background: var(--accent); }
-
-/* 목록 */
-.list { list-style: none; margin: 0; padding: 0; }
-.list li { display: flex; align-items: center; gap: 12px; padding: 14px 4px; border-top: 1px solid var(--line); cursor: pointer; }
-.list li:first-child { border-top: 0; }
-.list .emoji { font-size: 22px; width: 32px; text-align: center; }
-.list .t { flex: 1; min-width: 0; }
-.list .t b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.list .t small { color: var(--muted); font-size: 12px; }
-.badge { font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 99px; background: var(--bg2); color: var(--muted); white-space: nowrap; }
-.badge.preview { color: var(--warn); } .badge.published, .badge.approved { color: var(--good); }
-.badge.working, .badge.waiting { color: var(--violet); } .badge.error { color: var(--bad); }
-.empty { text-align: center; color: var(--muted); padding: 18px 0 6px; font-size: 15px; }
-
-/* 제작 중 */
-.forge { text-align: center; padding: 28px 20px; }
-.anvil { font-size: 56px; display: inline-block; animation: bob 1.4s ease-in-out infinite; }
-@keyframes bob { 50% { transform: translateY(-8px) rotate(-6deg); } }
-.stages { text-align: left; margin: 18px auto 0; max-width: 280px; list-style: none; padding: 0; }
-.stages li { padding: 6px 0; color: var(--muted); }
-.stages li.done { color: var(--good); } .stages li.now { color: var(--ink); font-weight: 700; }
-.bar { height: 8px; background: var(--bg2); border-radius: 8px; overflow: hidden; margin-top: 16px; }
-.bar span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width 1s linear; }
-
-/* 결과 */
-.player { display: flex; justify-content: center; background: #000; border-radius: 18px; overflow: hidden; margin-top: 14px; }
-.player video { width: 100%; max-width: 300px; aspect-ratio: 9 / 16; display: block; background: #000; }
-.notes { margin-top: 14px; background: var(--bg2); border-radius: 14px; padding: 12px 14px 12px 30px; font-size: 14px; }
-.notes:empty { display: none; }
-details { margin-top: 12px; }
-summary { cursor: pointer; color: var(--muted); font-size: 14px; padding: 6px 0; }
-pre.script { white-space: pre-wrap; font-size: 13px; background: var(--bg2); border-radius: 12px; padding: 12px; margin: 6px 0 0; max-height: 260px; overflow: auto; }
-.big { font-size: 54px; text-align: center; }
-.msg { margin-top: 12px; font-size: 14px; white-space: pre-wrap; }
-.msg.err { color: var(--bad); } .msg.ok { color: var(--good); }
-.msg:empty { display: none; }
-
-/* 설정 */
-.key { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-.key b { font-size: 15px; }
-.state { font-size: 12px; font-weight: 700; color: var(--muted); }
-.state.ok { color: var(--good); }
-.key-edit { display: flex; gap: 8px; margin-top: 8px; }
-.key-edit input { flex: 1; }
-.key-edit button { min-height: 48px; padding: 10px 16px; }
-.sep { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
-ol.how { padding-left: 20px; font-size: 14px; color: var(--muted); margin: 8px 0 0; }
-ol.how li + li { margin-top: 4px; }
-code { background: var(--bg2); border-radius: 6px; padding: 1px 6px; font-size: 13px; }
-
-/* 하단 탭 */
-nav.tabs {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; justify-content: center;
-  padding: 8px 16px calc(8px + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--bg) 88%, transparent);
-  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-top: 1px solid var(--line);
-}
-nav.tabs div { display: flex; gap: 6px; max-width: 520px; width: 100%; }
-nav.tabs button { flex: 1; min-height: 56px; padding: 6px; background: transparent; color: var(--muted); font-size: 12px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
-nav.tabs button span { font-size: 22px; line-height: 1; }
-nav.tabs button.on { color: var(--ink); background: var(--card); }
-nav.tabs button.make span { background: linear-gradient(135deg, var(--accent), #ff4f7b); border-radius: 12px; padding: 4px 10px; }
-
-.toast { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-size: 14px; z-index: 9; max-width: 90vw; }
-canvas#confetti { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
-</style>
+<link rel="stylesheet" href="app.css">
 </head>
 <body>
 <main>
@@ -179,12 +25,25 @@ canvas#confetti { position: fixed; inset: 0; pointer-events: none; z-index: 10; 
     <span class="pill" id="conn">연결 전</span>
   </div>
 
+  <!-- 🔒 잠금 -->
+  <section data-view="lock" hidden>
+    <div class="card lock">
+      <div class="shield">🔒</div>
+      <h2 class="mt8">잠겨 있어요</h2>
+      <p class="hint">앱 잠금 비밀번호를 넣어 주세요.</p>
+      <input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="20" aria-label="앱 잠금 비밀번호">
+      <p class="msg err" id="pin-msg"></p>
+      <div class="row"><button class="primary" id="unlock">열기</button></div>
+      <div class="row"><button class="ghost full" id="forgot">비밀번호를 잊었어요 (다시 연결)</button></div>
+    </div>
+  </section>
+
   <!-- 🏠 홈 -->
   <section data-view="home" class="stack">
     <div class="card hero">
       <p class="lv" id="lv">Lv.1 새싹 크리에이터</p>
       <h2 id="hero-title">오늘의 이야기를 들려주세요</h2>
-      <div class="xp"><span id="xp" style="width:0%"></span></div>
+      <div class="xp"><span id="xp"></span></div>
       <small id="xp-text">영상 3편마다 레벨업!</small>
     </div>
     <div class="stats">
@@ -200,7 +59,7 @@ canvas#confetti { position: fixed; inset: 0; pointer-events: none; z-index: 10; 
     </div>
     <button class="primary full" data-go="make" id="home-make">🎬 새 쇼츠 만들기</button>
     <div class="card">
-      <div class="key"><b>내 영상</b><button class="ghost" id="refresh" style="min-height:36px;padding:6px 10px">↻</button></div>
+      <div class="key"><b>내 영상</b><button id="refresh" class="ghost mini">↻</button></div>
       <ul class="list" id="list"></ul>
       <p class="empty" id="list-empty">아직 만든 영상이 없어요.</p>
     </div>
@@ -235,6 +94,9 @@ canvas#confetti { position: fixed; inset: 0; pointer-events: none; z-index: 10; 
       <div class="chips" id="len"><button data-v="15초">15초</button><button data-v="30초" class="sel">30초</button><button data-v="45초">45초</button><button data-v="60초">60초</button></div>
       <label class="f">목소리</label>
       <div class="chips" id="voice"><button data-v="여성" class="sel">👩 여성</button><button data-v="남성">👨 남성</button></div>
+      <label class="f">배경</label>
+      <div class="chips" id="bg"><button data-v="기본" class="sel">🎨 기본</button><button data-v="사진 (Pexels)" data-need="PEXELS_API_KEY">📷 사진</button><button data-v="AI 그림 (Higgsfield)" data-need="HIGGSFIELD_KEY">✨ AI 그림</button></div>
+      <p class="hint" id="bg-hint"></p>
       <label class="f" for="tone">분위기 (선택)</label>
       <input id="tone" maxlength="60" placeholder="예) 담담하게, 유쾌하게, 게임 해설처럼">
       <label class="toggle"><input type="checkbox" id="polish" checked>
@@ -247,12 +109,12 @@ canvas#confetti { position: fixed; inset: 0; pointer-events: none; z-index: 10; 
   <!-- 영상 하나 -->
   <section data-view="detail" hidden>
     <div class="card">
-      <div class="key"><button class="ghost" data-go="home" style="min-height:36px;padding:6px 4px">← 목록</button><span class="badge" id="d-badge"></span></div>
-      <h2 id="d-title" style="margin-top:6px"></h2>
+      <div class="key"><button class="ghost mini" data-go="home">← 목록</button><span class="badge" id="d-badge"></span></div>
+      <h2 id="d-title" class="mt6"></h2>
 
       <div id="d-working" class="forge" hidden>
         <div class="anvil">🔨</div>
-        <h3 id="d-working-title" style="margin-top:8px">영상을 만들고 있어요</h3>
+        <h3 id="d-working-title" class="mt8">영상을 만들고 있어요</h3>
         <p class="hint">보통 3~5분 걸려요. 앱을 닫아도 계속 만들어집니다.</p>
         <ul class="stages" id="stages"></ul>
         <div class="bar"><span id="d-bar"></span></div>
@@ -265,7 +127,7 @@ canvas#confetti { position: fixed; inset: 0; pointer-events: none; z-index: 10; 
         <div id="d-actions">
           <div class="row"><button class="good" id="d-allow">✅ 허락하고 올리기</button></div>
           <details id="d-fix-box"><summary>✏️ 고쳐서 다시 만들기</summary>
-            <textarea id="d-fix" style="min-height:90px" placeholder="예) 더 짧게 / 첫 문장을 질문으로 / 마지막에 구독 부탁 빼기"></textarea>
+            <textarea id="d-fix" class="short" placeholder="예) 더 짧게 / 첫 문장을 질문으로 / 마지막에 구독 부탁 빼기"></textarea>
             <div class="row"><button id="d-fix-go" class="full">다시 만들기</button></div>
           </details>
           <div class="row"><button class="danger" id="d-stop">그만두기</button></div>
@@ -274,8 +136,8 @@ canvas#confetti { position: fixed; inset: 0; pointer-events: none; z-index: 10; 
 
       <div id="d-done" hidden>
         <p class="big">🏆</p>
-        <h3 id="d-done-title" style="text-align:center">올렸어요!</h3>
-        <p class="hint" id="d-done-text" style="text-align:center"></p>
+        <h3 id="d-done-title" class="center">올렸어요!</h3>
+        <p class="hint center" id="d-done-text"></p>
       </div>
 
       <p class="msg" id="d-msg"></p>
@@ -293,11 +155,16 @@ canvas#confetti { position: fixed; inset: 0; pointer-events: none; z-index: 10; 
       <input id="repo" placeholder="아이디/저장소" autocapitalize="off" autocorrect="off" spellcheck="false">
       <label class="f" for="token">GitHub 토큰</label>
       <input id="token" type="password" placeholder="github_pat_…" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <label class="f" for="new-pin">앱 잠금 비밀번호 (숫자 6자리 이상)</label>
+      <input id="new-pin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="20" placeholder="••••••">
+      <input id="new-pin2" class="mt8" type="password" inputmode="numeric" autocomplete="new-password" maxlength="20" placeholder="한 번 더">
+      <div class="secure-note"><span>🛡️</span><span>토큰은 이 비밀번호로 암호화해서 이 기기에만 저장돼요. 앱을 5분 넘게 떠나 있으면 자동으로 잠기고, 비밀번호를 5번 틀리면 토큰이 지워져요.</span></div>
       <details><summary>토큰 만드는 법</summary>
         <ol class="how">
           <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub 토큰 만들기</a> (Fine-grained)</li>
           <li>Repository access: <b>Only select repositories</b> → 이 저장소 선택</li>
-          <li>Permissions(Repository): <b>Issues</b> 읽기·쓰기, <b>Secrets</b> 읽기·쓰기, <b>Variables</b> 읽기·쓰기, <b>Contents</b> 읽기</li>
+          <li>Expiration: <b>90일</b> 이하 권장 (만료되면 새로 만들어 넣으면 돼요)</li>
+          <li>Permissions(Repository): <b>Issues</b> 읽기·쓰기, <b>Secrets</b> 읽기·쓰기, <b>Variables</b> 읽기·쓰기, <b>Contents</b> 읽기 — 이 외에는 켜지 마세요</li>
           <li>만든 토큰을 복사해 위에 붙여 넣기</li>
         </ol>
       </details>
@@ -327,6 +194,7 @@ canvas#confetti { position: fixed; inset: 0; pointer-events: none; z-index: 10; 
     <div class="card">
       <p class="eyebrow">이 기기</p>
       <p class="hint">홈 화면에 추가하면 앱처럼 쓸 수 있어요 — Safari·Chrome 공유 메뉴 → <b>홈 화면에 추가</b></p>
+      <div class="row"><button id="lock-now" class="full">🔒 지금 잠그기</button></div>
       <div class="row"><button class="danger full" id="logout">이 기기에서 연결 끊기</button></div>
     </div>
   </section>

@@ -23,6 +23,18 @@ from studio import core
 LABEL = "쇼츠"
 RELEASE = "previews"
 VOICES = {"여성": "ko-KR-SunHiNeural", "남성": "ko-KR-InJoonNeural"}
+BACKGROUNDS = {"기본": "gradient", "사진": "pexels", "AI 그림": "higgsfield"}
+SECRET_ENV = ("ANTHROPIC_API_KEY", "HF_KEY", "HF_API_KEY", "HF_API_SECRET", "PEXELS_API_KEY", "GH_TOKEN", "GITHUB_TOKEN")
+
+
+def redact(text: str) -> str:
+    """댓글에 비밀 값이 절대 들어가지 않게 가린다."""
+    for name in SECRET_ENV:
+        value = os.environ.get(name, "")
+        for part in {value, *value.split(":")}:
+            if len(part) >= 8:
+                text = text.replace(part, "***")
+    return text
 NO_RESPONSE = "_No response_"
 
 
@@ -36,6 +48,7 @@ class Request:
     polish: bool = True
     voice: str = VOICES["여성"]
     tone: str = ""
+    visuals: str = ""   # "" = 키에 따라 자동 | gradient | pexels | higgsfield
 
 
 def parse_form(body: str) -> dict[str, str]:
@@ -59,7 +72,9 @@ def parse_request(body: str) -> Request:
     duration = min(180, max(10, int(seconds.group()))) if seconds else 30
     polish = not f.get("Claude가 다듬기", "예").startswith("아니")
     voice = VOICES.get(f.get("목소리", "여성").strip(), VOICES["여성"])
-    return Request(topic, story, duration, polish, voice, f.get("분위기", "").strip())
+    bg = f.get("배경", "").strip()
+    visuals = next((v for k, v in BACKGROUNDS.items() if bg.startswith(k)), "")
+    return Request(topic, story, duration, polish, voice, f.get("분위기", "").strip(), visuals)
 
 
 def is_shorts_issue(issue: dict) -> bool:
@@ -121,8 +136,15 @@ class GitHub:
 
 # ── 동작 ─────────────────────────────────────────────────────────
 
-def _visuals() -> str:
-    return "pexels" if os.environ.get("PEXELS_API_KEY") else "gradient"
+def _visuals(choice: str = "") -> str:
+    """고른 배경. 그 키가 없으면 쓸 수 있는 것으로 (AI 그림 → 사진 → 기본)."""
+    available = {"gradient": True, "pexels": bool(os.environ.get("PEXELS_API_KEY")),
+                 "higgsfield": bool(os.environ.get("HF_KEY"))}
+    if choice and available.get(choice):
+        return choice
+    if choice:  # 골랐는데 키가 없으면 기본 배경 (몰래 크레딧을 쓰지 않도록 AI로 바꾸지 않는다)
+        return "gradient"
+    return "pexels" if available["pexels"] else "gradient"
 
 
 def find_project(issue: int) -> Path | None:
@@ -140,7 +162,9 @@ def make(issue: int, req: Request, gh: GitHub, log=print) -> Path:
         log("ANTHROPIC_API_KEY가 없어 이야기를 그대로 씁니다.")
     folder = core.create_project(req.topic, duration=req.duration, unique=True)
     meta = core.read_meta(folder)
-    meta.update(issue=issue, voice=req.voice, polish=polish)
+    meta.update(issue=issue, voice=req.voice, polish=polish, visuals=_visuals(req.visuals))
+    if req.visuals and meta["visuals"] != req.visuals:
+        log(f"{req.visuals} 배경 키가 없어 기본 배경을 씁니다.")
     if req.polish and not polish:
         meta["notice"] = ("Claude API 키(`ANTHROPIC_API_KEY`)가 저장소 Secrets에 없어서 다듬지 않고 "
                           "이야기를 그대로 썼어요. 영상 길이도 이야기 분량을 따릅니다.")
@@ -148,7 +172,7 @@ def make(issue: int, req: Request, gh: GitHub, log=print) -> Path:
     (folder / "story.md").write_text(
         f"# {req.topic}\n\n> 목표 길이: {req.duration}초\n\n## 이야기\n{req.story}\n", encoding="utf-8")
     draft_project(folder, as_is=not polish, tone=req.tone, log=log)
-    render_project(folder, Options(voice=req.voice, visuals=_visuals(), log=log))
+    render_project(folder, Options(voice=req.voice, visuals=meta["visuals"], log=log))
     preview(folder, issue, gh)
     return folder
 
@@ -193,7 +217,8 @@ def redo(issue: int, text: str, gh: GitHub, log=print, instruction: bool = False
     if meta["status"] == "approved":  # 다시 만들면 다시 확인해야 한다
         meta["status"] = "review"
         core.write_meta(folder, meta)
-    render_project(folder, Options(voice=meta.get("voice", VOICES["여성"]), visuals=_visuals(), log=log))
+    render_project(folder, Options(voice=meta.get("voice", VOICES["여성"]),
+                                   visuals=_visuals(meta.get("visuals", "")), log=log))
     preview(folder, issue, gh)
     return folder
 
@@ -303,5 +328,6 @@ def handle(event_path: Path, gh: GitHub | None = None, log=print) -> str:
         redo(number, rest, gh, log=log, instruction=(action == "note"))
         return action
     except Exception as err:
-        gh.comment(number, marker("error", message=str(err)) + f"\n⚠️ 만들지 못했어요: {err}\n\n댓글로 다시 요청하거나, 새 이슈를 열어 주세요.")
+        why = redact(str(err))[:500]
+        gh.comment(number, marker("error", message=why) + f"\n⚠️ 만들지 못했어요: {why}\n\n댓글로 다시 요청하거나, 새 이슈를 열어 주세요.")
         raise
