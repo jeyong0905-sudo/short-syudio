@@ -1,0 +1,7 @@
+anthropic>=0.80  # 대본 생성 (Claude API)
+edge-tts>=6.1    # 무료 한국어 TTS
+Pillow>=10       # 배경·자막 이미지
+google-api-python-client>=2.100  # YouTube 업로드
+google-auth-oauthlib>=1.2        # YouTube 로그인
+higgsfield-client>=0.2,<0.3  # AI 배경 그림 (선택)
+cairosvg>=2.7                # Claude 일러스트(SVG) → 그림

@@ -1,0 +1,49 @@
+name: 🎬 쇼츠 만들기
+description: 주제와 이야기를 적으면 영상을 만들어 미리보기 링크를 댓글로 드려요.
+title: "🎬 "
+labels: ["쇼츠"]
+body:
+  - type: input
+    id: topic
+    attributes:
+      label: 주제
+      description: 한 줄로 적어 주세요. 제목 초안이 됩니다.
+      placeholder: 출근길 5분 글쓰기
+    validations:
+      required: true
+  - type: textarea
+    id: story
+    attributes:
+      label: 이야기
+      description: 겪은 일, 내 생각, 꼭 넣고 싶은 말. 폰 키보드의 🎤 받아쓰기로 말해도 됩니다.
+      placeholder: 매일 지하철에서 5분씩 글을 썼어요. 처음엔 한 줄도 못 썼는데…
+    validations:
+      required: true
+  - type: dropdown
+    id: length
+    attributes:
+      label: 길이
+      options: ["30초", "15초", "45초", "60초"]
+      default: 0
+    validations:
+      required: true
+  - type: dropdown
+    id: polish
+    attributes:
+      label: Claude가 다듬기
+      description: Claude 키가 없으면 Higgsfield가 대신 다듬어요. 내 말은 살리고, 바꾼 곳은 따로 알려드려요.
+      options: ["예", "아니요 (내 이야기 그대로)"]
+      default: 0
+  - type: dropdown
+    id: voice
+    attributes:
+      label: 목소리
+      options: ["여성", "남성"]
+      default: 0
+  - type: dropdown
+    id: background
+    attributes:
+      label: 배경
+      description: AI 그림은 Higgsfield 키가 있으면 Higgsfield(크레딧 사용, 최대 8장), 없으면 Claude가 일러스트를 그립니다.
+      options: ["기본", "사진 (Pexels)", "AI 그림"]
+      default: 0

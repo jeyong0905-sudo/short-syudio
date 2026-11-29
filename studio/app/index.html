@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>쇼츠 스튜디오</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/favicon.ico">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" content="#ff5a36">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="쇼츠 스튜디오">
+<style>
+:root {
+  --bg: #f6f5f2; --card: #ffffff; --ink: #1d1c1a; --muted: #6b6862; --line: #e4e1da;
+  --accent: #ff5a36; --accent-ink: #ffffff; --soft: #fff1ec; --ok: #1f8a4c; --warn: #b26a00; --bad: #c62828;
+  --radius: 16px; --shadow: 0 1px 2px rgb(0 0 0 / .04), 0 6px 24px rgb(0 0 0 / .06);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141413; --card: #1e1d1b; --ink: #f2f0eb; --muted: #a3a09a; --line: #34322e;
+    --accent: #ff7a5c; --accent-ink: #1a0c08; --soft: #3a221b; --ok: #5cc98a; --warn: #f0b34a; --bad: #ff7b7b;
+    --shadow: none;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #141413; --card: #1e1d1b; --ink: #f2f0eb; --muted: #a3a09a; --line: #34322e;
+  --accent: #ff7a5c; --accent-ink: #1a0c08; --soft: #3a221b; --ok: #5cc98a; --warn: #f0b34a; --bad: #ff7b7b;
+  --shadow: none;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); }
+body {
+  font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  padding: 0 16px calc(32px + env(safe-area-inset-bottom));
+}
+main { max-width: 560px; margin: 0 auto; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 20px 0 12px; }
+h1 { font-size: 20px; margin: 0; letter-spacing: -.01em; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.chip { font-size: 12px; padding: 3px 10px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.chip.on { color: var(--ok); border-color: currentColor; }
+
+.steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 4px 0 16px; }
+.steps span { height: 4px; border-radius: 4px; background: var(--line); transition: background .3s; }
+.steps span.done { background: var(--accent); }
+
+.card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); border: 1px solid var(--line); padding: 22px 20px; }
+.card + .card { margin-top: 14px; }
+.eyebrow { font-size: 13px; color: var(--accent); font-weight: 600; margin: 0 0 4px; }
+h2 { font-size: 22px; margin: 0 0 6px; letter-spacing: -.02em; }
+.hint { color: var(--muted); font-size: 14px; margin: 0 0 16px; }
+
+input[type=text], input[type=number], input[type=datetime-local], textarea, select {
+  width: 100%; font: inherit; color: var(--ink); background: var(--bg);
+  border: 1.5px solid var(--line); border-radius: 12px; padding: 13px 14px; outline: none;
+}
+input:focus, textarea:focus, select:focus { border-color: var(--accent); }
+textarea { min-height: 180px; resize: vertical; }
+textarea.code { min-height: 300px; font: 14px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+.row { display: flex; gap: 10px; margin-top: 16px; }
+button {
+  font: inherit; font-weight: 600; border: 0; border-radius: 12px; padding: 14px 18px; cursor: pointer;
+  background: var(--soft); color: var(--ink); min-height: 48px;
+}
+button.primary { background: var(--accent); color: var(--accent-ink); flex: 1; }
+button.ghost { background: transparent; color: var(--muted); }
+button.danger { background: transparent; color: var(--bad); }
+button:disabled { opacity: .45; cursor: default; }
+
+.mic { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.mic button { min-height: 40px; padding: 8px 14px; }
+.mic.rec button { background: var(--bad); color: #fff; }
+.mic small { color: var(--muted); }
+
+.lengths { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.lengths button { background: var(--bg); border: 1.5px solid var(--line); padding: 12px 4px; white-space: nowrap; }
+.lengths button.sel { border-color: var(--accent); background: var(--soft); color: var(--accent); }
+.custom { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--muted); font-size: 14px; }
+.custom input { width: 96px; padding: 8px 10px; }
+label.toggle { display: flex; gap: 10px; align-items: flex-start; margin-top: 18px; font-size: 15px; cursor: pointer; }
+label.toggle input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--accent); }
+label.toggle small { display: block; color: var(--muted); }
+
+.spinner { width: 36px; height: 36px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--accent); animation: spin 1s linear infinite; margin: 6px auto 14px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.log { font-size: 13px; color: var(--muted); max-height: 180px; overflow: auto; background: var(--bg); border-radius: 10px; padding: 10px 12px; }
+.log div:last-child { color: var(--ink); }
+
+.video { display: flex; justify-content: center; background: #000; border-radius: 14px; overflow: hidden; }
+.video video { width: 100%; max-width: 320px; aspect-ratio: 9 / 16; display: block; background: #000; }
+.notes { margin: 14px 0 0; padding: 12px 14px 12px 32px; background: var(--soft); border-radius: 12px; font-size: 14px; }
+.notes:empty { display: none; }
+.notes li + li { margin-top: 4px; }
+details { margin-top: 14px; }
+summary { cursor: pointer; color: var(--muted); font-size: 14px; padding: 6px 0; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.grid2 label { font-size: 13px; color: var(--muted); }
+
+.error { color: var(--bad); font-size: 14px; margin-top: 12px; white-space: pre-wrap; }
+.error:empty { display: none; }
+.big-ok { font-size: 40px; text-align: center; margin: 0; }
+.center { text-align: center; }
+a { color: var(--accent); }
+
+.history h3 { font-size: 15px; margin: 0 0 8px; }
+.history ul { list-style: none; margin: 0; padding: 0; }
+.history li { display: flex; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); cursor: pointer; font-size: 15px; }
+.history li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.badge { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.badge.approved, .badge.published { color: var(--ok); }
+.badge.review { color: var(--warn); }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>쇼츠 스튜디오</h1>
+    <div class="chips"><span class="chip" id="chip-claude">Claude</span><span class="chip" id="chip-yt">YouTube</span></div>
+  </header>
+  <div class="steps" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+
+  <!-- 1. 주제 -->
+  <section class="card" data-step="topic">
+    <p class="eyebrow">1 / 4</p>
+    <h2>어떤 이야기를 할까요?</h2>
+    <p class="hint">영상 주제를 한 줄로 적어 주세요. 그대로 제목 초안이 됩니다.</p>
+    <input type="text" id="topic" placeholder="예) 출근길 5분 글쓰기" maxlength="60" autocomplete="off">
+    <div class="row"><button class="primary" data-next="story">다음</button></div>
+  </section>
+
+  <!-- 2. 이야기 -->
+  <section class="card" data-step="story" hidden>
+    <p class="eyebrow">2 / 4</p>
+    <h2>이야기를 들려주세요</h2>
+    <p class="hint">겪은 일, 내 생각, 꼭 넣고 싶은 말을 편하게 적거나 말해 주세요. 이 이야기가 영상의 내용이 됩니다.</p>
+    <textarea id="story" placeholder="예) 매일 지하철에서 5분씩 글을 썼어요. 처음엔 한 줄도 못 썼는데, 그래도 그냥 앉아 있었어요. 석 달 지나니 노트가 두 권이 됐습니다."></textarea>
+    <div class="mic" id="mic" hidden><button type="button" id="mic-btn">🎤 말로 하기</button><small id="mic-hint"></small></div>
+    <div class="row"><button class="ghost" data-next="topic">이전</button><button class="primary" data-next="length">다음</button></div>
+  </section>
+
+  <!-- 3. 길이 -->
+  <section class="card" data-step="length" hidden>
+    <p class="eyebrow">3 / 4</p>
+    <h2>얼마나 길게 만들까요?</h2>
+    <p class="hint">쇼츠는 30초 안팎이 가장 무난합니다.</p>
+    <div class="lengths" id="lengths">
+      <button type="button" data-sec="15">15초</button><button type="button" data-sec="30" class="sel">30초</button>
+      <button type="button" data-sec="45">45초</button><button type="button" data-sec="60">60초</button>
+    </div>
+    <div class="custom">직접 입력 <input type="number" id="sec" min="10" max="180" value="30"> 초</div>
+    <label class="toggle"><input type="checkbox" id="polish" checked>
+      <span>Claude가 장면별로 다듬기<small id="polish-hint">내 말은 그대로 살리고, 순서와 훅만 다듬습니다. 바꾼 곳은 메모로 알려드려요.</small></span></label>
+    <div class="error" id="make-error"></div>
+    <div class="row"><button class="ghost" data-next="story">이전</button><button class="primary" id="make">🎬 영상 만들기</button></div>
+  </section>
+
+  <!-- 만드는 중 -->
+  <section class="card center" data-step="working" hidden>
+    <div class="spinner"></div>
+    <h2 id="working-title">영상을 만들고 있어요</h2>
+    <p class="hint">대본 → 음성 → 화면 → 합치기. 보통 1~2분 걸립니다.</p>
+    <div class="log" id="log"></div>
+    <div class="error" id="work-error"></div>
+    <div class="row" id="work-back" hidden><button class="primary" data-next="length">돌아가기</button></div>
+  </section>
+
+  <!-- 4. 확인하고 허락 -->
+  <section class="card" data-step="review" hidden>
+    <p class="eyebrow">4 / 4</p>
+    <h2 id="review-title">영상을 확인해 주세요</h2>
+    <p class="hint">끝까지 보고 괜찮으면 허락해 주세요. 허락한 영상만 올라갑니다.</p>
+    <div class="video"><video id="video" controls playsinline preload="metadata"></video></div>
+    <ul class="notes" id="notes"></ul>
+    <details id="edit">
+      <summary>✏️ 대본 고치고 다시 만들기</summary>
+      <textarea class="code" id="script"></textarea>
+      <div class="row"><button id="rerender">다시 만들기</button></div>
+    </details>
+    <details>
+      <summary>⚙️ 업로드 설정</summary>
+      <div class="grid2">
+        <div><label for="privacy">공개 범위</label>
+          <select id="privacy"><option value="private">비공개</option><option value="unlisted">일부 공개</option><option value="public">공개</option></select></div>
+        <div><label for="publish-at">예약 공개 (선택)</label><input type="datetime-local" id="publish-at"></div>
+      </div>
+    </details>
+    <div class="error" id="review-error"></div>
+    <div class="row"><button class="danger" id="discard">버리기</button><button class="primary" id="allow">✅ 허락하고 올리기</button></div>
+  </section>
+
+  <!-- 완료 -->
+  <section class="card center" data-step="done" hidden>
+    <p class="big-ok">🎉</p>
+    <h2 id="done-title">허락했어요</h2>
+    <p class="hint" id="done-text"></p>
+    <div class="row"><button class="primary" id="again">새 영상 만들기</button></div>
+  </section>
+
+  <section class="card history" id="history" hidden>
+    <h3>내 영상</h3>
+    <ul id="history-list"></ul>
+  </section>
+</main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const STATUS = { idea: "이야기", script: "대본", review: "확인 대기", approved: "허락함", published: "올림" };
+let current = null;      // 지금 보고 있는 프로젝트 이름
+let caps = { claude: false, youtube: false };
+
+async function api(path, body) {
+  const res = await fetch(path, body === undefined ? {} : {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `오류 (${res.status})`);
+  return data;
+}
+
+function show(step) {
+  document.querySelectorAll("[data-step]").forEach((el) => (el.hidden = el.dataset.step !== step));
+  const order = ["topic", "story", "length", "working", "review", "done"];
+  const n = Math.min(4, Math.max(1, order.indexOf(step) + 1 - (step === "review" ? 1 : 0) - (step === "done" ? 1 : 0)));
+  document.querySelectorAll(".steps span").forEach((s, i) => s.classList.toggle("done", i < n));
+  const first = document.querySelector(`[data-step="${step}"] input[type=text], [data-step="${step}"] textarea:not(.code)`);
+  if (first) setTimeout(() => first.focus(), 50);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+document.querySelectorAll("[data-next]").forEach((b) => b.addEventListener("click", () => {
+  const to = b.dataset.next;
+  if (to === "story" && !$("#topic").value.trim()) return $("#topic").focus();
+  if (to === "length" && $("#story").value.trim().length < 5) return $("#story").focus();
+  show(to);
+}));
+$("#topic").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); document.querySelector('[data-step="topic"] [data-next]').click(); } });
+
+// 길이
+$("#lengths").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  document.querySelectorAll("#lengths button").forEach((x) => x.classList.toggle("sel", x === b));
+  $("#sec").value = b.dataset.sec;
+});
+$("#sec").addEventListener("input", () => document.querySelectorAll("#lengths button").forEach((x) => x.classList.toggle("sel", x.dataset.sec === $("#sec").value)));
+
+// 음성 입력 (Chrome·Edge·Safari)
+const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (Rec) {
+  const rec = new Rec(); rec.lang = "ko-KR"; rec.continuous = true; rec.interimResults = true;
+  let base = "", on = false;
+  $("#mic").hidden = false; $("#mic-hint").textContent = "말한 내용이 위에 적힙니다";
+  rec.onresult = (e) => {
+    let text = "";
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      text += e.results[i][0].transcript;
+      if (e.results[i].isFinal) { base += text.trim() + " "; text = ""; }
+    }
+    $("#story").value = (base + text).trimStart();
+  };
+  rec.onend = () => { if (on) rec.start(); };
+  rec.onerror = (e) => { if (e.error === "not-allowed") { on = false; $("#mic").classList.remove("rec"); $("#mic-hint").textContent = "마이크 권한을 허용해 주세요"; } };
+  $("#mic-btn").addEventListener("click", () => {
+    on = !on;
+    $("#mic").classList.toggle("rec", on);
+    $("#mic-btn").textContent = on ? "⏹ 그만 말하기" : "🎤 말로 하기";
+    if (on) { base = $("#story").value ? $("#story").value.trim() + " " : ""; rec.start(); } else rec.stop();
+  });
+}
+
+// 만들기
+$("#make").addEventListener("click", async () => {
+  $("#make-error").textContent = "";
+  try {
+    const job = await api("/api/make", {
+      topic: $("#topic").value, story: $("#story").value,
+      duration: Number($("#sec").value), polish: $("#polish").checked,
+    });
+    follow(job, "영상을 만들고 있어요");
+  } catch (err) { $("#make-error").textContent = err.message; }
+});
+
+async function follow(job, title, back = "length") {
+  $("#working-title").textContent = title;
+  $("#log").innerHTML = ""; $("#work-error").textContent = ""; $("#work-back").hidden = true;
+  document.querySelector('[data-step="working"] .spinner').hidden = false;
+  document.querySelector("#work-back button").dataset.next = back;
+  document.querySelector("#work-back button").onclick = null;
+  show("working");
+  while (true) {
+    job = await api(`/api/jobs/${job.id}`);
+    $("#log").innerHTML = job.log.map((l) => `<div>${escapeHtml(l)}</div>`).join("");
+    $("#log").scrollTop = 1e9;
+    if (job.state !== "running") break;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  loadHistory();
+  if (job.state === "error") {
+    document.querySelector('[data-step="working"] .spinner').hidden = true;
+    $("#working-title").textContent = "만들지 못했어요";
+    $("#work-error").textContent = job.error + (/인증|API/.test(job.error) && $("#polish").checked
+      ? "\n\n'Claude가 장면별로 다듬기'를 끄면 AI 없이 내 이야기 그대로 만들 수 있어요." : "");
+    $("#work-back").hidden = false;
+    return null;
+  }
+  return job;
+}
+
+function openReview(detail) {
+  current = detail.name;
+  $("#review-title").textContent = detail.title;
+  $("#video").src = detail.video || "";
+  $("#notes").innerHTML = (detail.notes || []).map((n) => `<li>${escapeHtml(n)}</li>`).join("");
+  $("#script").value = detail.script_md || "";
+  $("#edit").open = false; $("#review-error").textContent = "";
+  const published = detail.status === "published";
+  $("#allow").disabled = published || !detail.video;
+  $("#allow").textContent = caps.youtube ? "✅ 허락하고 올리기" : "✅ 허락하기";
+  $("#discard").hidden = published;
+  if (published) $("#review-error").textContent = "이미 올린 영상입니다: " + (detail.youtube || "");
+  show("review");
+}
+
+// make/render 작업이 끝나면 확인 화면으로
+const _follow = follow;
+follow = async (job, title, back) => {
+  const done = await _follow(job, title, back);
+  if (done && done.kind !== "allow" && done.detail) openReview(done.detail);
+  return done;
+};
+
+$("#rerender").addEventListener("click", async () => {
+  try {
+    const job = await api(`/api/projects/${encodeURIComponent(current)}/render`, { script_md: $("#script").value });
+    const done = await follow(job, "고친 대본으로 다시 만들고 있어요", "review");
+    if (!done) document.querySelector("#work-back button").onclick = () => api(`/api/projects/${encodeURIComponent(current)}`).then(openReview);
+  } catch (err) { $("#review-error").textContent = err.message; }
+});
+
+$("#allow").addEventListener("click", async () => {
+  $("#allow").disabled = true; $("#review-error").textContent = "";
+  try {
+    const at = $("#publish-at").value;
+    let job = await api(`/api/projects/${encodeURIComponent(current)}/allow`, {
+      upload: true, privacy: $("#privacy").value, publish_at: at ? at + ":00+09:00" : "",
+    });
+    job = await follow(job, caps.youtube ? "YouTube에 올리고 있어요" : "허락하는 중", "review");
+    if (!job) { document.querySelector("#work-back button").onclick = () => api(`/api/projects/${encodeURIComponent(current)}`).then(openReview); return; }
+    $("#done-title").textContent = job.youtube ? "올렸어요!" : "허락했어요";
+    $("#done-text").innerHTML = job.youtube
+      ? `<a href="${job.youtube}" target="_blank" rel="noopener">${job.youtube}</a><br>비공개로 올렸다면 YouTube Studio에서 공개로 바꿀 수 있어요.`
+      : "YouTube를 연결하면 바로 올라갑니다. 연결 방법은 docs/youtube.md에 있어요.<br>연결 전에도 매일 자동 업로드가 켜져 있으면 차례대로 올라갑니다.";
+    show("done");
+  } catch (err) { $("#review-error").textContent = err.message; $("#allow").disabled = false; }
+});
+
+$("#discard").addEventListener("click", async () => {
+  if (!confirm("이 영상을 버릴까요? 이야기와 대본도 함께 지워집니다.")) return;
+  try { await api(`/api/projects/${encodeURIComponent(current)}/discard`, {}); reset(); }
+  catch (err) { $("#review-error").textContent = err.message; }
+});
+
+$("#again").addEventListener("click", reset);
+function reset() {
+  current = null; $("#topic").value = ""; $("#story").value = ""; $("#video").removeAttribute("src");
+  loadHistory(); show("topic");
+}
+
+async function loadHistory() {
+  const list = await api("/api/projects").catch(() => []);
+  $("#history").hidden = !list.length;
+  $("#history-list").innerHTML = list.slice(0, 20).map((p) =>
+    `<li data-name="${escapeHtml(p.name)}"><span>${escapeHtml(p.title)}</span><span class="badge ${p.status}">${STATUS[p.status] || p.status}</span></li>`).join("");
+}
+$("#history-list").addEventListener("click", async (e) => {
+  const li = e.target.closest("li"); if (!li) return;
+  openReview(await api(`/api/projects/${encodeURIComponent(li.dataset.name)}`));
+});
+
+function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]); }
+
+(async () => {
+  caps = await api("/api/status").catch(() => caps);
+  $("#chip-claude").classList.toggle("on", caps.claude);
+  $("#chip-claude").textContent = caps.claude ? "Claude 연결됨" : "Claude 꺼짐";
+  $("#chip-yt").classList.toggle("on", caps.youtube);
+  $("#chip-yt").textContent = caps.youtube ? "YouTube 연결됨" : "YouTube 연결 전";
+  if (!caps.claude) {
+    $("#polish").checked = false;
+    $("#polish-hint").textContent = "Claude API 키가 없어 꺼 두었어요. 내 이야기를 문단별로 그대로 씁니다.";
+  }
+  loadHistory();
+  show("topic");
+})();
+</script>
+</body>
+</html>

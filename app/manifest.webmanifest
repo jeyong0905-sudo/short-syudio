@@ -1,0 +1,13 @@
+{
+  "name": "쇼츠 스튜디오",
+  "short_name": "쇼츠 스튜디오",
+  "description": "내 이야기로 쇼츠 만들기",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#15121f",
+  "theme_color": "#15121f",
+  "lang": "ko",
+  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }]
+}

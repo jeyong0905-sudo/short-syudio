@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: https://github.com https://objects.githubusercontent.com https://release-assets.githubusercontent.com; connect-src https://api.github.com https://oauth2.googleapis.com https://objects.githubusercontent.com https://release-assets.githubusercontent.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>쇼츠 스튜디오</title>
+<meta name="description" content="내 이야기로 쇼츠 만들기">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#15121f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="쇼츠 스튜디오">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main>
+  <div class="top">
+    <img src="icon.png" alt="">
+    <h1>쇼츠 스튜디오</h1>
+    <span class="pill" id="conn">연결 전</span>
+  </div>
+
+  <!-- 🔒 잠금 -->
+  <section data-view="lock" hidden>
+    <div class="card lock">
+      <div class="shield">🔒</div>
+      <h2 class="mt8">잠겨 있어요</h2>
+      <p class="hint">앱 잠금 비밀번호를 넣어 주세요.</p>
+      <input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="20" aria-label="앱 잠금 비밀번호">
+      <p class="msg err" id="pin-msg"></p>
+      <div class="row"><button class="primary" id="unlock">열기</button></div>
+      <div class="row"><button class="ghost full" id="forgot">비밀번호를 잊었어요 (다시 연결)</button></div>
+    </div>
+  </section>
+
+  <!-- 🏠 홈 -->
+  <section data-view="home" class="stack">
+    <div class="card hero">
+      <p class="lv" id="lv">Lv.1 새싹 크리에이터</p>
+      <h2 id="hero-title">오늘의 이야기를 들려주세요</h2>
+      <div class="xp"><span id="xp"></span></div>
+      <small id="xp-text">영상 3편마다 레벨업!</small>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="st-made">0</b><small>만든 영상</small></div>
+      <div class="stat"><b id="st-pub">0</b><small>올린 영상</small></div>
+      <div class="stat"><b id="st-wait">0</b><small>확인 대기</small></div>
+    </div>
+    <div class="card" id="setup-card" hidden>
+      <p class="eyebrow">시작하기</p>
+      <h2>먼저 연결해 주세요</h2>
+      <p class="hint">⚙️ 설정에서 GitHub 토큰을 넣으면 바로 만들 수 있어요. 처음 한 번만 하면 됩니다.</p>
+      <div class="row"><button class="primary" data-go="settings">설정하러 가기</button></div>
+    </div>
+    <button class="primary full" data-go="make" id="home-make">🎬 새 쇼츠 만들기</button>
+    <div class="card">
+      <div class="key"><b>내 영상</b><button id="refresh" class="ghost mini">↻</button></div>
+      <ul class="list" id="list"></ul>
+      <p class="empty" id="list-empty">아직 만든 영상이 없어요.</p>
+    </div>
+  </section>
+
+  <!-- 🎬 만들기 -->
+  <section data-view="make" hidden>
+    <div class="card" data-step="1">
+      <div class="dots"><span class="on"></span><span></span><span></span></div>
+      <p class="eyebrow">STEP 1</p>
+      <h2>어떤 이야기인가요?</h2>
+      <p class="hint">주제를 한 줄로. 제목 초안이 됩니다.</p>
+      <label class="f" for="topic">주제</label>
+      <input id="topic" maxlength="60" placeholder="예) 출근길 5분 글쓰기" autocomplete="off">
+      <div class="row"><button class="primary" data-step-go="2">다음 →</button></div>
+    </div>
+    <div class="card" data-step="2" hidden>
+      <div class="dots"><span class="on"></span><span class="on"></span><span></span></div>
+      <p class="eyebrow">STEP 2</p>
+      <h2>이야기를 들려주세요</h2>
+      <p class="hint">겪은 일, 내 생각, 꼭 넣고 싶은 말. 말로 해도 돼요.</p>
+      <label class="f" for="story">이야기</label>
+      <textarea id="story" placeholder="예) 매일 지하철에서 5분씩 글을 썼어요. 처음엔 한 줄도 못 썼는데…"></textarea>
+      <div class="mic" id="mic" hidden><button type="button" id="mic-btn">🎤 말로 하기</button><small id="mic-hint">말하면 위에 적혀요</small></div>
+      <div class="row"><button class="ghost" data-step-go="1">←</button><button class="primary" data-step-go="3">다음 →</button></div>
+    </div>
+    <div class="card" data-step="3" hidden>
+      <div class="dots"><span class="on"></span><span class="on"></span><span class="on"></span></div>
+      <p class="eyebrow">STEP 3</p>
+      <h2>어떻게 만들까요?</h2>
+      <label class="f">길이</label>
+      <div class="chips" id="len"><button data-v="15초">15초</button><button data-v="30초" class="sel">30초</button><button data-v="45초">45초</button><button data-v="60초">60초</button></div>
+      <label class="f">목소리</label>
+      <div class="chips" id="voice"><button data-v="여성" class="sel">👩 여성</button><button data-v="남성">👨 남성</button></div>
+      <label class="f">배경</label>
+      <div class="chips" id="bg"><button data-v="기본" class="sel">🎨 기본</button><button data-v="사진 (Pexels)" data-need="PEXELS_API_KEY">📷 사진</button><button data-v="AI 그림" data-need="HIGGSFIELD_KEY|ANTHROPIC_API_KEY">✨ AI 그림</button></div>
+      <p class="hint" id="bg-hint"></p>
+      <label class="f" for="tone">분위기 (선택)</label>
+      <input id="tone" maxlength="60" placeholder="예) 담담하게, 유쾌하게, 게임 해설처럼">
+      <label class="toggle"><input type="checkbox" id="polish" checked>
+        <span>AI가 다듬기<small id="polish-hint">내 말은 살리고 순서와 훅만 다듬어요.</small></span></label>
+      <p class="msg err" id="make-msg"></p>
+      <div class="row"><button class="ghost" data-step-go="2">←</button><button class="primary" id="make-go">🎬 영상 만들기</button></div>
+    </div>
+  </section>
+
+  <!-- 영상 하나 -->
+  <section data-view="detail" hidden>
+    <div class="card">
+      <div class="key"><button class="ghost mini" data-go="home">← 목록</button><span class="badge" id="d-badge"></span></div>
+      <h2 id="d-title" class="mt6"></h2>
+
+      <div id="d-working" class="forge" hidden>
+        <div class="anvil">🔨</div>
+        <h3 id="d-working-title" class="mt8">영상을 만들고 있어요</h3>
+        <p class="hint">보통 3~5분 걸려요. 앱을 닫아도 계속 만들어집니다.</p>
+        <ul class="stages" id="stages"></ul>
+        <div class="bar"><span id="d-bar"></span></div>
+      </div>
+
+      <div id="d-preview" hidden>
+        <div class="player"><video id="d-video" controls playsinline preload="metadata"></video></div>
+        <ul class="notes" id="d-notes"></ul>
+        <details><summary>📜 대본 보기</summary><pre class="script" id="d-script"></pre></details>
+        <div id="d-actions">
+          <div class="row"><button class="good" id="d-allow">✅ 허락하고 올리기</button></div>
+          <details id="d-fix-box"><summary>✏️ 고쳐서 다시 만들기</summary>
+            <textarea id="d-fix" class="short" placeholder="예) 더 짧게 / 첫 문장을 질문으로 / 마지막에 구독 부탁 빼기"></textarea>
+            <div class="row"><button id="d-fix-go" class="full">다시 만들기</button></div>
+          </details>
+          <div class="row"><button class="danger" id="d-stop">그만두기</button></div>
+        </div>
+      </div>
+
+      <div id="d-done" hidden>
+        <p class="big">🏆</p>
+        <h3 id="d-done-title" class="center">올렸어요!</h3>
+        <p class="hint center" id="d-done-text"></p>
+      </div>
+
+      <p class="msg" id="d-msg"></p>
+      <div class="row" id="d-retry-row" hidden><button class="primary" id="d-retry">🔁 다시 시도</button></div>
+    </div>
+  </section>
+
+  <!-- 📊 통계 -->
+  <section data-view="stats" hidden class="stack">
+    <div class="card">
+      <div class="key"><b>📊 내 영상 성적</b><button id="st-refresh" class="ghost mini">↻ 지금 모으기</button></div>
+      <p class="hint" id="st-updated">매일 아침 6시 43분에 YouTube에서 자동으로 모아요.</p>
+      <div class="totals" id="st-totals"></div>
+    </div>
+    <div id="st-list" class="stack"></div>
+    <div class="card" id="st-empty" hidden>
+      <p class="eyebrow">아직 통계가 없어요</p>
+      <h2>영상을 올리면 여기에 성적이 나와요</h2>
+      <p class="hint">조회수, 평균 시청 시간, 끝까지 본 비율, 일별 조회수, 7일·30일 예상 조회수를 보여 줘요. YouTube 분석 데이터는 1~3일 늦게 들어와요.</p>
+    </div>
+    <p class="msg" id="st-msg"></p>
+  </section>
+
+  <!-- ⚙️ 설정 -->
+  <section data-view="settings" hidden class="stack">
+    <div class="card">
+      <p class="eyebrow">1. GitHub 연결</p>
+      <h2>제작 서버 연결</h2>
+      <p class="hint">영상은 내 GitHub 저장소의 서버(Actions)가 만들어요. 토큰은 이 기기에만 저장됩니다.</p>
+      <label class="f" for="repo">저장소</label>
+      <input id="repo" placeholder="아이디/저장소" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <label class="f" for="token">GitHub 토큰</label>
+      <input id="token" type="password" placeholder="github_pat_…" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <label class="f" for="new-pin">앱 잠금 비밀번호 (숫자 6자리 이상)</label>
+      <input id="new-pin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="20" placeholder="••••••">
+      <input id="new-pin2" class="mt8" type="password" inputmode="numeric" autocomplete="new-password" maxlength="20" placeholder="한 번 더">
+      <div class="secure-note"><span>🛡️</span><span>토큰은 이 비밀번호로 암호화해서 이 기기에만 저장돼요. 앱을 5분 넘게 떠나 있으면 자동으로 잠기고, 비밀번호를 5번 틀리면 토큰이 지워져요.</span></div>
+      <details><summary>토큰 만드는 법</summary>
+        <ol class="how">
+          <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub 토큰 만들기</a> (Fine-grained)</li>
+          <li>Repository access: <b>Only select repositories</b> → 이 저장소 선택</li>
+          <li>Expiration: <b>90일</b> 이하 권장 (만료되면 새로 만들어 넣으면 돼요)</li>
+          <li>(선택) <b>Actions</b> 읽기·쓰기를 켜면 📊 통계를 '지금 모으기'로 바로 새로 고칠 수 있어요</li>
+          <li>Permissions(Repository): <b>Issues</b> 읽기·쓰기, <b>Secrets</b> 읽기·쓰기, <b>Variables</b> 읽기·쓰기, <b>Contents</b> 읽기 — 이 외에는 켜지 마세요</li>
+          <li>만든 토큰을 복사해 위에 붙여 넣기</li>
+        </ol>
+      </details>
+      <p class="msg" id="gh-msg"></p>
+      <div class="row"><button class="primary" id="gh-save">연결하기</button></div>
+    </div>
+
+    <div class="card" id="yt-card">
+      <p class="eyebrow">▶️ YouTube 연결</p>
+      <h2>내 채널 연결하기</h2>
+      <p class="hint">Google Cloud에서 받은 JSON 파일(사용자 인증 정보 → 데스크톱 앱)만 있으면 돼요. 컴퓨터 명령은 필요 없어요.</p>
+      <p class="state" id="yt-state"></p>
+
+      <div class="yt-step" id="yt-s1">
+        <b>1. JSON 파일 고르기</b>
+        <p class="hint">6번에서 내려받은 <code>client_secret_….json</code> 파일</p>
+        <input id="yt-file" type="file" accept=".json,application/json">
+      </div>
+
+      <div class="yt-step" id="yt-s2" hidden>
+        <b>2. Google로 로그인하고 허용</b>
+        <p class="hint">새 탭이 열려요. 채널 계정으로 로그인 → "확인되지 않은 앱"이 나오면 <b>고급 → 이동</b> → 권한을 <b>모두 체크</b>하고 계속.</p>
+        <a class="btn-link" id="yt-login" target="_blank" rel="noopener">Google 로그인 열기 ↗</a>
+      </div>
+
+      <div class="yt-step" id="yt-s3" hidden>
+        <b>3. 주소 붙여넣기</b>
+        <p class="hint">마지막에 <b>"사이트에 연결할 수 없음"</b> 화면이 나오면 정상이에요. 그 화면의 <b>주소창 주소 전체</b>를 복사해서 여기에 붙여 넣으세요. (<code>http://127.0.0.1…code=…</code>로 시작)</p>
+        <input id="yt-url" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="http://127.0.0.1:…/?state=…&code=…">
+        <div class="row"><button class="primary" id="yt-finish">연결 마치기</button></div>
+      </div>
+
+      <p class="msg" id="yt-msg"></p>
+    </div>
+
+    <div class="card" id="keys-card">
+      <p class="eyebrow">2. 키 보관함</p>
+      <h2>API 키</h2>
+      <p class="hint">저장소 Secrets에 암호화해서 넣어요. 넣은 키는 다시 볼 수 없고, 새로 넣으면 바뀝니다.</p>
+      <div class="secure-note"><span>💡</span><span><b>Claude와 Higgsfield는 둘 중 하나만 있어도 돼요.</b> 하나만 있으면 그 키가 대본 다듬기와 AI 그림을 모두 맡아요.</span></div>
+      <ul class="caps" id="caps"></ul>
+      <div id="keys"></div>
+    </div>
+
+    <div class="card" id="upload-card">
+      <p class="eyebrow">3. 업로드 설정</p>
+      <h2>YouTube에 올릴 때</h2>
+      <label class="f" for="privacy">공개 범위</label>
+      <select id="privacy"><option value="private">비공개 (나만 보기)</option><option value="unlisted">일부 공개 (링크 있는 사람)</option><option value="public">공개</option></select>
+      <label class="f" for="publish-at">예약 공개 시각 (선택)</label>
+      <input id="publish-at" type="time">
+      <p class="hint">비워 두면 허락하는 즉시 적용돼요. 시각을 정하면 다음 그 시각(한국 시간)에 공개됩니다.</p>
+      <p class="msg" id="up-msg"></p>
+      <div class="row"><button id="up-save" class="full">저장</button></div>
+    </div>
+
+    <div class="card">
+      <p class="eyebrow">이 기기</p>
+      <p class="hint">홈 화면에 추가하면 앱처럼 쓸 수 있어요 — Safari·Chrome 공유 메뉴 → <b>홈 화면에 추가</b></p>
+      <div class="row"><button id="lock-now" class="full">🔒 지금 잠그기</button></div>
+      <div class="row"><button class="danger full" id="logout">이 기기에서 연결 끊기</button></div>
+    </div>
+  </section>
+</main>
+
+<nav class="tabs"><div>
+  <button data-tab="home" class="on"><span>🏠</span>홈</button>
+  <button data-tab="make" class="make"><span>🎬</span>만들기</button>
+  <button data-tab="stats"><span>📊</span>통계</button>
+  <button data-tab="settings"><span>⚙️</span>설정</button>
+</div></nav>
+<canvas id="confetti" hidden></canvas>
+
+<script src="vendor/nacl-fast.min.js"></script>
+<script src="vendor/blake2b.js"></script>
+<script src="sealedbox.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
