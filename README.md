@@ -8,7 +8,8 @@ Claude는 초안을 장면별 대본으로 **다듬기만** 하고, 대본과 �
 **<https://jeyong0905-sudo.github.io/short-syudio/>** 를 열고 홈 화면에 추가하세요.
 
 - 🎬 주제 → 이야기(🎤 음성 입력) → 길이·목소리·분위기 → 3~5분 뒤 앱에서 영상 재생 → **허락**하면 YouTube 업로드
-- ⚙️ 설정에서 GitHub 토큰을 넣고, Claude·YouTube·Pexels 키를 앱에서 바로 저장 (저장소 Secrets에 암호화)
+- ⚙️ 설정에서 GitHub 토큰을 넣고, Claude·Higgsfield·YouTube·Pexels 키를 앱에서 바로 저장 (저장소 Secrets에 암호화)
+- Claude와 Higgsfield는 **둘 중 하나만 있어도** 대본 다듬기와 AI 그림 배경이 모두 됩니다
 - 🏠 레벨·통계·내 영상 목록
 
 처음 설정(5분)과 사용법: [`docs/mobile.md`](docs/mobile.md)

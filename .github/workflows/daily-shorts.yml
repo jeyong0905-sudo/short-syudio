@@ -57,7 +57,7 @@ jobs:
       - name: ffmpeg, 한글 폰트, 패키지 설치
         if: steps.check.outputs.found == 'true'
         run: |
-          sudo apt-get update -q && sudo apt-get install -y -q ffmpeg fonts-noto-cjk
+          sudo apt-get update -q && sudo apt-get install -y -q ffmpeg fonts-noto-cjk libcairo2
           pip install -r requirements.txt
 
       - name: YouTube 토큰 준비

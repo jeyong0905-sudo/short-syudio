@@ -166,3 +166,8 @@ textarea.short { min-height: 90px; }
 .chips small { display: block; font-size: 11px; font-weight: 500; color: var(--muted); }
 .pair { display: grid; gap: 8px; flex: 1; }
 .secure-note { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--muted); background: var(--bg2); border-radius: 12px; padding: 10px 12px; margin-top: 12px; }
+.caps { list-style: none; padding: 0; margin: 12px 0 4px; display: grid; gap: 6px; }
+.caps li { display: flex; justify-content: space-between; gap: 10px; background: var(--bg2); border-radius: 12px; padding: 10px 12px; font-size: 14px; }
+.caps li b { font-weight: 600; }
+.caps li span { color: var(--muted); text-align: right; }
+.caps li span.on { color: var(--good); font-weight: 700; }

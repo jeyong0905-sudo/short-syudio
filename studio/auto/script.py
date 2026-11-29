@@ -132,6 +132,63 @@ class ScriptError(RuntimeError):
     pass
 
 
+def writer() -> str | None:
+    """대본을 다듬을 AI: Claude 키가 있으면 Claude, 없고 Higgsfield 키가 있으면 Higgsfield Agent."""
+    import os
+
+    if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"):
+        return "claude"
+    if os.environ.get("HF_KEY") or (os.environ.get("HF_API_KEY") and os.environ.get("HF_API_SECRET")):
+        return "higgsfield"
+    return None
+
+
+def _ask(system: str, request: str, output_format):
+    """쓸 수 있는 AI로 구조화된 결과를 받는다."""
+    if writer() == "higgsfield":
+        return _ask_higgsfield(system, request, output_format)
+    return _ask_claude(system, request, output_format)
+
+
+def _extract_json(text: str) -> dict:
+    """답변 속 첫 번째 JSON 객체를 꺼낸다 (```json 코드 블록이든 아니든)."""
+    fenced = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, flags=re.S)
+    candidate = fenced.group(1) if fenced else text[text.find("{"): text.rfind("}") + 1]
+    return json.loads(candidate)
+
+
+def _ask_higgsfield(system: str, request: str, output_format):
+    """Higgsfield Agent API로 글만 받는다 (그림·영상은 만들지 말라고 지시). 계정에 Agent API 권한 필요."""
+    import higgsfield_client as hf
+
+    schema = json.dumps(output_format.model_json_schema(), ensure_ascii=False)
+    prompt = (
+        f"{system}\n\n{request}\n\n"
+        "중요: 이미지나 영상을 생성하지 마세요. 글만 씁니다.\n"
+        f"답은 아래 JSON 스키마에 맞는 JSON 객체 하나만, 다른 말 없이 출력하세요.\n{schema}"
+    )
+    try:
+        client = hf.SyncClient()
+        session = client.agents.sessions.create()
+        result = client.agents.sessions.run(
+            session.session_id, prompt, timeout=600,
+            on_question=lambda _q: "질문 없이 위 지시대로 JSON만 답해 주세요.",
+        )
+    except hf.AgentAccessDeniedError as err:
+        raise ScriptError("Higgsfield 계정에 Agent API 권한이 없어 대본을 다듬을 수 없어요. "
+                          "Claude 키를 넣거나 '다듬기'를 끄고 이야기 그대로 만들어 주세요.") from err
+    except hf.InsufficientCreditsError as err:
+        raise ScriptError("Higgsfield 크레딧이 부족해요.") from err
+    except hf.AgentError as err:
+        raise ScriptError(f"Higgsfield Agent 오류: {err.__class__.__name__}") from err
+    if result.status != "completed":
+        raise ScriptError(f"Higgsfield Agent가 대본을 끝내지 못했어요 ({result.status}).")
+    try:
+        return output_format.model_validate(_extract_json(result.text))
+    except Exception as err:
+        raise ScriptError("Higgsfield Agent 답을 대본으로 읽지 못했어요. 다시 시도해 주세요.") from err
+
+
 def _ask_claude(system: str, request: str, output_format):
     """Claude에 구조화된 결과를 요청한다. ANTHROPIC_API_KEY(또는 `ant auth login`)가 필요하다."""
     import anthropic
@@ -179,7 +236,7 @@ def polish_draft(story: str, duration: int = 30, tone: str = "") -> ShortScript:
         + "\n아래는 크리에이터가 직접 쓴 이야기와 초안입니다.\n"
         "<draft>\n" + story.strip() + "\n</draft>"
     )
-    return _ask_claude(POLISH_PROMPT, request, ShortScript)
+    return _ask(POLISH_PROMPT, request, ShortScript)
 
 
 def revise_script(script_md: str, instruction: str, story: str = "", duration: int = 30) -> ShortScript:
@@ -192,7 +249,7 @@ def revise_script(script_md: str, instruction: str, story: str = "", duration: i
         f"<current_script>\n{script_md.strip()}\n</current_script>\n\n"
         + (f"<original_story>\n{story.strip()}\n</original_story>" if story.strip() else "")
     )
-    return _ask_claude(POLISH_PROMPT, request, ShortScript)
+    return _ask(POLISH_PROMPT, request, ShortScript)
 
 
 def draft_as_is(story: str, title: str) -> ShortScript:
@@ -231,4 +288,4 @@ def suggest_topics(niche: str, count: int = 10, exclude: list[str] | None = None
     """채널 분야에 맞는 쇼츠 주제 후보를 Claude로 뽑는다."""
     done = "\n".join(f"- {t}" for t in (exclude or [])[-100:]) or "(없음)"
     request = f"채널 분야: {niche}\n주제 {count}개를 제안하세요.\n\n이미 다룬 주제:\n{done}"
-    return _ask_claude(IDEAS_PROMPT, request, TopicIdeas).topics[:count]
+    return _ask(IDEAS_PROMPT, request, TopicIdeas).topics[:count]

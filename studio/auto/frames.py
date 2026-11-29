@@ -6,6 +6,7 @@ import colorsys
 import hashlib
 import json
 import os
+import re
 import urllib.parse
 import urllib.request
 from io import BytesIO
@@ -116,6 +117,61 @@ def higgsfield_background(prompt: str, out: Path) -> Path:
     img = Image.blend(img, Image.new("RGB", (W, H)), 0.30)  # 자막이 잘 보이게
     img.save(out)
     return out
+
+
+ILLUSTRATION_PROMPT = """\
+당신은 세로형 쇼츠 영상의 배경 일러스트레이터입니다. 장면마다 SVG 그림 한 장을 그립니다.
+
+- viewBox="0 0 1080 1920" 세로 화면. 단순한 도형(rect, circle, ellipse, path, polygon)과 그라디언트만 씁니다.
+- 글자(text), 이미지(image), 외부 링크, 스크립트, 필터 효과는 쓰지 않습니다.
+- 가운데 아래쪽(y 1100~1500)은 자막이 들어가니 너무 복잡하지 않게, 위쪽(y 250~450)에는 키워드 상자가 올라갑니다.
+- 장면들이 한 영상처럼 보이도록 색과 그림체를 통일하고, 분위기는 장면 내용에 맞춥니다.
+- 실존 인물, 로고, 상표, 유명 캐릭터는 그리지 않습니다.
+- 한 장은 4000자 이내로 간결하게.
+"""
+
+
+class _Illustrations(__import__("pydantic").BaseModel):
+    svgs: list[str]
+
+
+_SVG_FORBIDDEN = re.compile(r"<\s*(script|image|foreignObject|use|iframe|style)\b|<!ENTITY|<!DOCTYPE|javascript:", re.I)
+_SVG_HREF = re.compile(r"""\s(?:xlink:)?href\s*=\s*(["'])(?!#)[^"']*\1""", re.I)
+
+
+def sanitize_svg(svg: str) -> str:
+    """AI가 만든 SVG에서 외부 접근·스크립트 가능성을 없앤다."""
+    svg = svg.strip()
+    if not svg.startswith("<svg") or len(svg) > 20000 or _SVG_FORBIDDEN.search(svg):
+        raise ValueError("허용되지 않는 SVG")
+    return _SVG_HREF.sub("", svg)
+
+
+def render_svg(svg: str, out: Path) -> Path:
+    import cairosvg
+
+    # unsafe=False: 외부 엔티티·외부 파일 금지, 주소는 data: 만 허용 (cairosvg safe_fetch)
+    cairosvg.svg2png(bytestring=sanitize_svg(svg).encode("utf-8"), write_to=str(out),
+                     output_width=W, output_height=H, unsafe=False)
+    img = Image.open(out).convert("RGB")
+    Image.blend(img, Image.new("RGB", (W, H)), 0.15).save(out)
+    return out
+
+
+def claude_illustrations(title: str, scenes: list[tuple[str, str]], outs: list[Path]) -> list[Path | None]:
+    """Claude가 장면별 SVG 일러스트를 그리고 PNG로 바꾼다. 실패한 장면은 None."""
+    from studio.auto.script import _ask_claude
+
+    lines = "\n".join(f"{i}. {narration} (키워드: {query})" for i, (narration, query) in enumerate(scenes, 1))
+    request = f"영상 제목: {title}\n장면 {len(scenes)}개에 하나씩, 순서대로 SVG를 그려 주세요.\n\n{lines}"
+    result = _ask_claude(ILLUSTRATION_PROMPT, request, _Illustrations)
+    made: list[Path | None] = []
+    for svg, out in zip(result.svgs + [""] * len(outs), outs):
+        try:
+            made.append(render_svg(svg, out) if svg else None)
+        except Exception:
+            made.append(None)
+    return made
 
 
 def wrap(text: str, font: ImageFont.FreeTypeFont, max_width: int) -> list[str]:

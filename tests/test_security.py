@@ -27,15 +27,16 @@ class RedactTest(unittest.TestCase):
 
 class VisualsChoiceTest(unittest.TestCase):
     def test_choice_respects_keys_and_never_upgrades_to_paid(self):
-        with mock.patch.dict(os.environ, {"HF_KEY": "a:b", "PEXELS_API_KEY": ""}, clear=False):
-            self.assertEqual(mobile._visuals("higgsfield"), "higgsfield")
+        none = {"HF_KEY": "", "HF_API_KEY": "", "ANTHROPIC_API_KEY": "", "ANTHROPIC_AUTH_TOKEN": "", "PEXELS_API_KEY": ""}
+        with mock.patch.dict(os.environ, {**none, "HF_KEY": "a:b"}):
+            self.assertEqual(mobile._visuals("higgsfield"), "ai")  # 예전 이름도 받아 준다
             self.assertEqual(mobile._visuals(""), "gradient")  # 자동은 AI(유료)를 고르지 않는다
-        with mock.patch.dict(os.environ, {"HF_KEY": "", "PEXELS_API_KEY": ""}, clear=False):
-            self.assertEqual(mobile._visuals("higgsfield"), "gradient")
+        with mock.patch.dict(os.environ, none):
+            self.assertEqual(mobile._visuals("ai"), "gradient")
 
     def test_form_background(self):
         body = "### 주제\n\n주제\n\n### 이야기\n\n이야기입니다 길게\n\n### 배경\n\nAI 그림 (Higgsfield)\n"
-        self.assertEqual(mobile.parse_request(body).visuals, "higgsfield")
+        self.assertEqual(mobile.parse_request(body).visuals, "ai")
 
 
 def fake_higgsfield(final_status, images=None):
@@ -95,7 +96,7 @@ class HiggsfieldTest(unittest.TestCase):
         first = self.out.with_name("bg01.png")
         Image.new("RGB", (10, 10)).save(first)
         target = self.out.with_name(f"bg{pipeline.HIGGSFIELD_MAX_IMAGES + 1:02d}.png")
-        with mock.patch.object(frames, "higgsfield_background") as hf:
+        with mock.patch.object(frames, "higgsfield_background") as hf, mock.patch.dict(os.environ, {"HF_KEY": "a:b"}):
             pipeline.make_background(opts, "x", "seed", pipeline.HIGGSFIELD_MAX_IMAGES + 1, target)
         hf.assert_not_called()
         self.assertEqual(target.read_bytes(), first.read_bytes())

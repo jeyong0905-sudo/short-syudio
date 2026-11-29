@@ -260,9 +260,35 @@
   }
   const picked = (id) => ($(id + " button.sel") || {}).dataset?.v;
 
+  // Claude와 Higgsfield 중 하나만 있어도 된다: 누가 무엇을 맡는지
+  const writerName = () => (S.secrets.has("ANTHROPIC_API_KEY") ? "Claude" : S.secrets.has("HIGGSFIELD_KEY") ? "Higgsfield" : "");
+  const painterName = () => (S.secrets.has("HIGGSFIELD_KEY") ? "Higgsfield" : S.secrets.has("ANTHROPIC_API_KEY") ? "Claude 일러스트" : "");
+  const hasAny = (need) => need.split("|").some((n) => S.secrets.has(n));
+
+  function renderCaps() {
+    const rows = [
+      ["✍️ 대본 다듬기", writerName() || "없음 — 이야기 그대로"],
+      ["✨ AI 그림 배경", painterName() || "없음 — 기본 배경"],
+      ["📷 사진 배경", S.secrets.has("PEXELS_API_KEY") ? "Pexels" : "없음"],
+      ["▶️ YouTube 업로드", S.secrets.has("YOUTUBE_TOKEN") ? "연결됨" : "없음 — 허락만 기록"],
+    ];
+    const ul = $("#caps");
+    ul.replaceChildren();
+    for (const [what, who] of rows) {
+      const li = document.createElement("li");
+      const b = document.createElement("b");
+      b.textContent = what;
+      const span = document.createElement("span");
+      span.textContent = who;
+      span.className = who.startsWith("없음") ? "" : "on";
+      li.append(b, span);
+      ul.append(li);
+    }
+  }
+
   function refreshBackgrounds() {
     $$("#bg button[data-need]").forEach((b) => {
-      b.disabled = !S.secrets.has(b.dataset.need);
+      b.disabled = !hasAny(b.dataset.need);
       if (b.disabled && b.classList.contains("sel")) { b.classList.remove("sel"); $('#bg [data-v="기본"]').classList.add("sel"); }
     });
     const missing = $$("#bg button:disabled").map((b) => b.textContent.trim());
@@ -271,15 +297,19 @@
 
   function refreshPolishDefault() {
     refreshBackgrounds();
-    const has = S.secrets.has("ANTHROPIC_API_KEY");
     if (S.token && S.secrets.size === 0) return; // 아직 확인 전이면 그대로
-    $("#polish").checked = has;
-    $("#polish-hint").textContent = has ? "내 말은 살리고 순서와 훅만 다듬어요." : "설정 → 키 보관함에 Claude API 키를 넣으면 켤 수 있어요. 꺼져 있으면 내 이야기를 그대로 씁니다.";
+    const who = writerName();
+    $("#polish").checked = !!who;
+    $("#polish").disabled = !who;
+    $("#polish-hint").textContent = who ? `${who}가 내 말은 살리고 순서와 훅만 다듬어요.`
+      : "설정 → 키 보관함에 Claude 또는 Higgsfield 키를 넣으면 켤 수 있어요. 꺼져 있으면 이야기를 그대로 씁니다.";
   }
 
   $("#make-go").addEventListener("click", async () => {
     const background = picked("#bg");
-    if (background.startsWith("AI") && !confirm("AI 그림 배경은 Higgsfield 크레딧을 써요 (영상 한 편에 그림 최대 8장). 만들까요?")) return;
+    if (background.startsWith("AI") && !confirm(painterName() === "Higgsfield"
+      ? "AI 그림 배경은 Higgsfield 크레딧을 써요 (영상 한 편에 그림 최대 8장). 만들까요?"
+      : "Claude가 장면 그림(일러스트)을 그려요. Claude API 사용량이 조금 늘어요. 만들까요?")) return;
     const btn = $("#make-go"); btn.disabled = true; msg($("#make-msg"), "");
     try {
       const topic = $("#topic").value.trim();
@@ -449,15 +479,15 @@
 
   // ── 설정 ─────────────────────────────────────────────────────
   const KEYS = [
-    { name: "ANTHROPIC_API_KEY", title: "Claude API 키", ph: "sk-ant-…", hint: "대본 다듬기, 요청대로 고치기에 써요.",
+    { name: "ANTHROPIC_API_KEY", title: "Claude API 키", ph: "sk-ant-…", hint: "대본 다듬기·요청대로 고치기. Higgsfield 키가 없으면 AI 그림(일러스트)도 그려요.",
       link: ["키 만들기", "https://console.anthropic.com/settings/keys"], check: (v) => /^sk-ant-/.test(v) || "sk-ant- 로 시작하는 키인지 확인해 주세요." },
+    { name: "HIGGSFIELD_KEY", title: "Higgsfield 키", pair: ["API Key", "API Secret"],
+      hint: "AI 그림 배경(크레딧 사용). Claude 키가 없으면 대본 다듬기도 맡아요 (Agent API 권한 필요).", link: ["키 만들기", "https://cloud.higgsfield.ai/"],
+      check: (v) => /^[^\s:]+:[^\s:]+$/.test(v) || "API Key와 Secret을 둘 다 넣어 주세요." },
     { name: "YOUTUBE_TOKEN", title: "YouTube 토큰", ph: '{"refresh_token": …} 전체를 붙여 넣기', area: true,
       hint: "허락한 영상을 내 채널에 올릴 때 써요. 컴퓨터에서 한 번 만들어야 해요.",
       link: ["만드는 법", `https://github.com/${S.repo}/blob/HEAD/docs/youtube.md`],
       check: (v) => { try { return !!JSON.parse(v).refresh_token || "refresh_token이 없는 JSON이에요."; } catch { return "JSON 형식이 아니에요. 파일 내용 전체를 붙여 넣어 주세요."; } } },
-    { name: "HIGGSFIELD_KEY", title: "Higgsfield 키 (선택)", pair: ["API Key", "API Secret"],
-      hint: "AI 그림 배경에 써요. 크레딧이 들어요.", link: ["키 만들기", "https://cloud.higgsfield.ai/"],
-      check: (v) => /^[^\s:]+:[^\s:]+$/.test(v) || "API Key와 Secret을 둘 다 넣어 주세요." },
     { name: "PEXELS_API_KEY", title: "Pexels 키 (선택)", ph: "Pexels API 키", hint: "넣으면 배경에 무료 스톡 사진을 써요.",
       link: ["키 만들기", "https://www.pexels.com/api/"], check: () => true },
   ];
@@ -489,7 +519,7 @@
         try {
           const pk = await gh(`${R()}/actions/secrets/public-key`);
           await gh(`${R()}/actions/secrets/${k.name}`, { method: "PUT", body: { encrypted_value: window.encryptSecret(v, pk.key), key_id: pk.key_id } });
-          fields.forEach((f) => (f.value = "")); S.secrets.add(k.name); renderKeys(); refreshBackgrounds(); toast(`${k.title} 저장 완료 🔐`);
+          fields.forEach((f) => (f.value = "")); S.secrets.add(k.name); renderKeys(); renderCaps(); refreshPolishDefault(); toast(`${k.title} 저장 완료 🔐`);
         } catch (err) { msg(out, err.message, "err"); }
         finally { e.target.disabled = false; fields.forEach((f) => (f.value = "")); }
       });
@@ -521,8 +551,8 @@
     const connected = !!(S.token && S.login);
     $("#keys-card").hidden = !connected; $("#upload-card").hidden = !connected;
     if (!connected) return;
-    renderKeys();
-    await loadSecrets(); renderKeys();
+    renderKeys(); renderCaps();
+    await loadSecrets(); renderKeys(); renderCaps();
     try {
       $("#privacy").value = (await getVar("YOUTUBE_PRIVACY")) || "private";
       $("#publish-at").value = (await getVar("PUBLISH_AT")) || "";

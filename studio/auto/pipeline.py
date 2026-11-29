@@ -19,7 +19,7 @@ PAD = 0.25  # 장면 끝 여유 (초)
 class Options:
     tts: str = "edge"              # edge | silent
     voice: str = DEFAULT_VOICE
-    visuals: str = "gradient"      # gradient | pexels | higgsfield
+    visuals: str = "gradient"      # gradient | pexels | ai (higgsfield = ai, 예전 이름)
     music: Path | None = None
     log: Callable[..., None] = field(default=print)
 
@@ -78,6 +78,7 @@ def render_project(folder: Path, opts: Options | None = None) -> Path:
     build.mkdir(exist_ok=True)
     font = frames.find_font()
 
+    prepare_illustrations(opts, script, build)
     clips = []
     for i, scene in enumerate(script.scenes, 1):
         opts.log(f"장면 {i}/{len(script.scenes)}: 음성 · 화면")
@@ -131,12 +132,41 @@ def render_project(folder: Path, opts: Options | None = None) -> Path:
 HIGGSFIELD_MAX_IMAGES = int(os.environ.get("HIGGSFIELD_MAX_IMAGES", "8"))  # 영상 한 편당 크레딧 상한
 
 
+def painter() -> str | None:
+    """AI 그림을 그릴 곳: Higgsfield 키가 있으면 Higgsfield, 없고 Claude 키가 있으면 Claude 일러스트."""
+    if os.environ.get("HF_KEY") or (os.environ.get("HF_API_KEY") and os.environ.get("HF_API_SECRET")):
+        return "higgsfield"
+    if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"):
+        return "claude"
+    return None
+
+
+def prepare_illustrations(opts: Options, script: ShortScript, build: Path) -> None:
+    """Claude 일러스트는 한 번에 모든 장면을 그려 둔다 (그림체 통일, 요청 1번)."""
+    if opts.visuals not in ("ai", "higgsfield") or painter() != "claude":
+        return
+    opts.log("Claude가 장면 그림을 그리는 중…")
+    outs = [build / f"ai{i:02d}.png" for i in range(1, len(script.scenes) + 1)]
+    for p in outs:
+        p.unlink(missing_ok=True)
+    try:
+        frames.claude_illustrations(script.title, [(sc.narration, sc.visual_query) for sc in script.scenes], outs)
+    except Exception as err:
+        opts.log(f"  그림 그리기 실패, 기본 배경 사용: {err}")
+
+
 def make_background(opts: Options, query: str, seed: str, index: int, out: Path) -> Path:
     """배경 한 장. 사진·AI가 실패하면 그라디언트로 대신한다 (영상 제작은 멈추지 않음)."""
     try:
         if opts.visuals == "pexels":
             return frames.pexels_background(query, out)
-        if opts.visuals == "higgsfield":
+        if opts.visuals in ("ai", "higgsfield") and painter() == "claude":
+            drawn = out.with_name(f"ai{index:02d}.png")
+            if drawn.is_file():
+                out.write_bytes(drawn.read_bytes())
+                return out
+            raise RuntimeError("이 장면 그림이 없습니다")
+        if opts.visuals in ("ai", "higgsfield") and painter() == "higgsfield":
             if index > HIGGSFIELD_MAX_IMAGES:  # 상한을 넘으면 앞 그림을 돌려 쓴다
                 prev = out.with_name(f"bg{(index - 1) % HIGGSFIELD_MAX_IMAGES + 1:02d}.png")
                 out.write_bytes(prev.read_bytes())

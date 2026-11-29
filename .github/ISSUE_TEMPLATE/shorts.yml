@@ -31,7 +31,7 @@ body:
     id: polish
     attributes:
       label: Claude가 다듬기
-      description: 내 말은 그대로 살리고 순서와 훅만 다듬어요. 바꾼 곳은 따로 알려드려요.
+      description: Claude 키가 없으면 Higgsfield가 대신 다듬어요. 내 말은 살리고, 바꾼 곳은 따로 알려드려요.
       options: ["예", "아니요 (내 이야기 그대로)"]
       default: 0
   - type: dropdown
@@ -44,6 +44,6 @@ body:
     id: background
     attributes:
       label: 배경
-      description: AI 그림은 Higgsfield 크레딧을 씁니다 (영상 한 편에 최대 8장).
-      options: ["기본", "사진 (Pexels)", "AI 그림 (Higgsfield)"]
+      description: AI 그림은 Higgsfield 키가 있으면 Higgsfield(크레딧 사용, 최대 8장), 없으면 Claude가 일러스트를 그립니다.
+      options: ["기본", "사진 (Pexels)", "AI 그림"]
       default: 0

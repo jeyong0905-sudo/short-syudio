@@ -134,7 +134,7 @@ class MobileFlowTest(ProjectFlowBase):
         mobile.handle(self.event(), self.gh, quiet)
         with self.assertRaises(ValueError):  # 키 없음 → 안내
             mobile.handle(self.event("더 짧게"), self.gh, quiet)
-        self.assertIn("ANTHROPIC_API_KEY", self.gh.comments[-1][1])
+        self.assertIn("Claude 또는 Higgsfield 키", self.gh.comments[-1][1])
 
         from tests.test_auto import sample_script
         with mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "x"}), \

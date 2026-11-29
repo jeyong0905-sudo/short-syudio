@@ -95,12 +95,12 @@
       <label class="f">목소리</label>
       <div class="chips" id="voice"><button data-v="여성" class="sel">👩 여성</button><button data-v="남성">👨 남성</button></div>
       <label class="f">배경</label>
-      <div class="chips" id="bg"><button data-v="기본" class="sel">🎨 기본</button><button data-v="사진 (Pexels)" data-need="PEXELS_API_KEY">📷 사진</button><button data-v="AI 그림 (Higgsfield)" data-need="HIGGSFIELD_KEY">✨ AI 그림</button></div>
+      <div class="chips" id="bg"><button data-v="기본" class="sel">🎨 기본</button><button data-v="사진 (Pexels)" data-need="PEXELS_API_KEY">📷 사진</button><button data-v="AI 그림" data-need="HIGGSFIELD_KEY|ANTHROPIC_API_KEY">✨ AI 그림</button></div>
       <p class="hint" id="bg-hint"></p>
       <label class="f" for="tone">분위기 (선택)</label>
       <input id="tone" maxlength="60" placeholder="예) 담담하게, 유쾌하게, 게임 해설처럼">
       <label class="toggle"><input type="checkbox" id="polish" checked>
-        <span>Claude가 다듬기<small id="polish-hint">내 말은 살리고 순서와 훅만 다듬어요.</small></span></label>
+        <span>AI가 다듬기<small id="polish-hint">내 말은 살리고 순서와 훅만 다듬어요.</small></span></label>
       <p class="msg err" id="make-msg"></p>
       <div class="row"><button class="ghost" data-step-go="2">←</button><button class="primary" id="make-go">🎬 영상 만들기</button></div>
     </div>
@@ -176,6 +176,8 @@
       <p class="eyebrow">2. 키 보관함</p>
       <h2>API 키</h2>
       <p class="hint">저장소 Secrets에 암호화해서 넣어요. 넣은 키는 다시 볼 수 없고, 새로 넣으면 바뀝니다.</p>
+      <div class="secure-note"><span>💡</span><span><b>Claude와 Higgsfield는 둘 중 하나만 있어도 돼요.</b> 하나만 있으면 그 키가 대본 다듬기와 AI 그림을 모두 맡아요.</span></div>
+      <ul class="caps" id="caps"></ul>
       <div id="keys"></div>
     </div>
 

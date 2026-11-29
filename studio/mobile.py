@@ -23,7 +23,7 @@ from studio import core
 LABEL = "쇼츠"
 RELEASE = "previews"
 VOICES = {"여성": "ko-KR-SunHiNeural", "남성": "ko-KR-InJoonNeural"}
-BACKGROUNDS = {"기본": "gradient", "사진": "pexels", "AI 그림": "higgsfield"}
+BACKGROUNDS = {"기본": "gradient", "사진": "pexels", "AI 그림": "ai"}
 SECRET_ENV = ("ANTHROPIC_API_KEY", "HF_KEY", "HF_API_KEY", "HF_API_SECRET", "PEXELS_API_KEY", "GH_TOKEN", "GITHUB_TOKEN")
 
 
@@ -138,8 +138,11 @@ class GitHub:
 
 def _visuals(choice: str = "") -> str:
     """고른 배경. 그 키가 없으면 쓸 수 있는 것으로 (AI 그림 → 사진 → 기본)."""
-    available = {"gradient": True, "pexels": bool(os.environ.get("PEXELS_API_KEY")),
-                 "higgsfield": bool(os.environ.get("HF_KEY"))}
+    from studio.auto.pipeline import painter
+
+    if choice == "higgsfield":  # 예전 이름
+        choice = "ai"
+    available = {"gradient": True, "pexels": bool(os.environ.get("PEXELS_API_KEY")), "ai": painter() is not None}
     if choice and available.get(choice):
         return choice
     if choice:  # 골랐는데 키가 없으면 기본 배경 (몰래 크레딧을 쓰지 않도록 AI로 바꾸지 않는다)
@@ -157,7 +160,9 @@ def find_project(issue: int) -> Path | None:
 def make(issue: int, req: Request, gh: GitHub, log=print) -> Path:
     from studio.auto.pipeline import Options, draft_project, render_project
 
-    polish = req.polish and bool(os.environ.get("ANTHROPIC_API_KEY"))
+    from studio.auto.script import writer
+
+    polish = req.polish and writer() is not None
     if req.polish and not polish:
         log("ANTHROPIC_API_KEY가 없어 이야기를 그대로 씁니다.")
     folder = core.create_project(req.topic, duration=req.duration, unique=True)
@@ -166,8 +171,8 @@ def make(issue: int, req: Request, gh: GitHub, log=print) -> Path:
     if req.visuals and meta["visuals"] != req.visuals:
         log(f"{req.visuals} 배경 키가 없어 기본 배경을 씁니다.")
     if req.polish and not polish:
-        meta["notice"] = ("Claude API 키(`ANTHROPIC_API_KEY`)가 저장소 Secrets에 없어서 다듬지 않고 "
-                          "이야기를 그대로 썼어요. 영상 길이도 이야기 분량을 따릅니다.")
+        meta["notice"] = ("Claude·Higgsfield 키가 둘 다 없어서 다듬지 않고 이야기를 그대로 썼어요. "
+                          "영상 길이도 이야기 분량을 따릅니다. 둘 중 하나만 넣어도 다듬기가 됩니다.")
     core.write_meta(folder, meta)
     (folder / "story.md").write_text(
         f"# {req.topic}\n\n> 목표 길이: {req.duration}초\n\n## 이야기\n{req.story}\n", encoding="utf-8")
@@ -184,7 +189,7 @@ def redo(issue: int, text: str, gh: GitHub, log=print, instruction: bool = False
     - 그 밖에는 새 이야기로 다시 쓴다
     """
     from studio.auto.pipeline import Options, draft_project, render_project
-    from studio.auto.script import ShortScript
+    from studio.auto.script import ShortScript, writer
 
     folder = find_project(issue)
     if folder is None:
@@ -198,7 +203,7 @@ def redo(issue: int, text: str, gh: GitHub, log=print, instruction: bool = False
     if re.search(r"^##\s*장면", text, flags=re.M):
         ShortScript.from_markdown(text)  # 형식 확인
         (folder / "script.md").write_text(text.strip() + "\n", encoding="utf-8")
-    elif instruction and os.environ.get("ANTHROPIC_API_KEY"):
+    elif instruction and writer() is not None:
         from studio.auto.script import revise_script
 
         log("요청대로 대본을 고치는 중…")
@@ -207,7 +212,7 @@ def redo(issue: int, text: str, gh: GitHub, log=print, instruction: bool = False
                                story, meta.get("duration_sec", 30))
         (folder / "script.md").write_text(script.to_markdown(), encoding="utf-8")
     elif instruction:
-        raise ValueError("요청대로 고치려면 Claude API 키(`ANTHROPIC_API_KEY`)가 필요해요. "
+        raise ValueError("요청대로 고치려면 Claude 또는 Higgsfield 키가 필요해요. "
                          "키 없이 고치려면 `다시` 다음 줄에 새 이야기를 적거나, 댓글의 대본을 복사해 고쳐 붙여 주세요.")
     else:
         story = (folder / "story.md").read_text(encoding="utf-8")
