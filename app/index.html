@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: https://github.com https://objects.githubusercontent.com https://release-assets.githubusercontent.com; connect-src https://api.github.com https://objects.githubusercontent.com https://release-assets.githubusercontent.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: https://github.com https://objects.githubusercontent.com https://release-assets.githubusercontent.com; connect-src https://api.github.com https://oauth2.googleapis.com https://objects.githubusercontent.com https://release-assets.githubusercontent.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>쇼츠 스튜디오</title>
@@ -187,6 +187,34 @@
       </details>
       <p class="msg" id="gh-msg"></p>
       <div class="row"><button class="primary" id="gh-save">연결하기</button></div>
+    </div>
+
+    <div class="card" id="yt-card">
+      <p class="eyebrow">▶️ YouTube 연결</p>
+      <h2>내 채널 연결하기</h2>
+      <p class="hint">Google Cloud에서 받은 JSON 파일(사용자 인증 정보 → 데스크톱 앱)만 있으면 돼요. 컴퓨터 명령은 필요 없어요.</p>
+      <p class="state" id="yt-state"></p>
+
+      <div class="yt-step" id="yt-s1">
+        <b>1. JSON 파일 고르기</b>
+        <p class="hint">6번에서 내려받은 <code>client_secret_….json</code> 파일</p>
+        <input id="yt-file" type="file" accept=".json,application/json">
+      </div>
+
+      <div class="yt-step" id="yt-s2" hidden>
+        <b>2. Google로 로그인하고 허용</b>
+        <p class="hint">새 탭이 열려요. 채널 계정으로 로그인 → "확인되지 않은 앱"이 나오면 <b>고급 → 이동</b> → 권한을 <b>모두 체크</b>하고 계속.</p>
+        <a class="btn-link" id="yt-login" target="_blank" rel="noopener">Google 로그인 열기 ↗</a>
+      </div>
+
+      <div class="yt-step" id="yt-s3" hidden>
+        <b>3. 주소 붙여넣기</b>
+        <p class="hint">마지막에 <b>"사이트에 연결할 수 없음"</b> 화면이 나오면 정상이에요. 그 화면의 <b>주소창 주소 전체</b>를 복사해서 여기에 붙여 넣으세요. (<code>http://127.0.0.1…code=…</code>로 시작)</p>
+        <input id="yt-url" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="http://127.0.0.1:…/?state=…&code=…">
+        <div class="row"><button class="primary" id="yt-finish">연결 마치기</button></div>
+      </div>
+
+      <p class="msg" id="yt-msg"></p>
     </div>
 
     <div class="card" id="keys-card">

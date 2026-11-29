@@ -589,6 +589,93 @@
     } finally { e.target.disabled = false; setTimeout(loadStats, 90000); }
   });
 
+  // ── ▶️ YouTube 연결: 데스크톱 OAuth 클라이언트 + PKCE, 루프백 주소를 붙여 넣어 마무리 ──
+  // client_secret·토큰은 이 브라우저와 Google 사이에서만 오가고, 결과는 저장소 Secrets에 암호화해 저장한다.
+  const YT_SCOPES = ["https://www.googleapis.com/auth/youtube.upload",
+    "https://www.googleapis.com/auth/youtube.readonly", "https://www.googleapis.com/auth/yt-analytics.readonly"];
+  const YT_REDIRECT = "http://127.0.0.1:53682/";
+  let ytClient = null; // {client_id, client_secret} — 메모리에만
+  const b64url = (u8) => btoa(String.fromCharCode(...u8)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const randomText = (n) => b64url(crypto.getRandomValues(new Uint8Array(n)));
+  const sess = {
+    get(k) { try { return sessionStorage.getItem("ss.yt." + k) || ""; } catch { return ""; } },
+    set(k, v) { try { v ? sessionStorage.setItem("ss.yt." + k, v) : sessionStorage.removeItem("ss.yt." + k); } catch {} },
+  };
+
+  function ytStep(n) {
+    $("#yt-s2").hidden = n < 2; $("#yt-s3").hidden = n < 2;
+    const has = S.secrets.has("YOUTUBE_TOKEN");
+    $("#yt-state").textContent = has ? "✓ 연결돼 있어요 (다시 하면 새 연결로 바뀌어요)" : "아직 연결 전";
+    $("#yt-state").className = "state" + (has ? " ok" : "");
+  }
+
+  $("#yt-file").addEventListener("change", async (e) => {
+    msg($("#yt-msg"), "");
+    const file = e.target.files[0]; e.target.value = "";
+    if (!file) return;
+    try {
+      if (file.size > 20000) throw new Error("파일이 너무 커요. Google Cloud에서 받은 JSON 파일이 맞는지 확인해 주세요.");
+      const data = JSON.parse(await file.text());
+      const c = data.installed || data.web;
+      if (!c || !c.client_id || !c.client_secret) throw new Error("OAuth 클라이언트 JSON이 아니에요. '사용자 인증 정보 → OAuth 클라이언트 ID'에서 받은 파일인지 확인해 주세요.");
+      if (!data.installed) throw new Error("'데스크톱 앱' 유형으로 만든 클라이언트가 필요해요. 사용자 인증 정보에서 유형을 데스크톱 앱으로 새로 만들어 주세요.");
+      ytClient = { client_id: c.client_id, client_secret: c.client_secret };
+      const verifier = randomText(48), state = randomText(16);
+      const challenge = b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
+      sess.set("verifier", verifier); sess.set("state", state);
+      const q = new URLSearchParams({
+        client_id: c.client_id, redirect_uri: YT_REDIRECT, response_type: "code", scope: YT_SCOPES.join(" "),
+        access_type: "offline", prompt: "consent", include_granted_scopes: "true",
+        code_challenge: challenge, code_challenge_method: "S256", state,
+      });
+      $("#yt-login").href = "https://accounts.google.com/o/oauth2/v2/auth?" + q;
+      ytStep(2);
+      msg($("#yt-msg"), "파일을 읽었어요. 2번 버튼으로 로그인해 주세요.", "ok");
+    } catch (err) {
+      msg($("#yt-msg"), err instanceof SyntaxError ? "JSON 파일을 읽지 못했어요." : err.message, "err");
+    }
+  });
+
+  $("#yt-finish").addEventListener("click", async (e) => {
+    msg($("#yt-msg"), "");
+    let url;
+    try { url = new URL($("#yt-url").value.trim()); } catch { return msg($("#yt-msg"), "주소창 주소 전체를 붙여 넣어 주세요.", "err"); }
+    const p = url.searchParams;
+    if (p.get("error")) return msg($("#yt-msg"), p.get("error") === "access_denied" ? "허용하지 않으셨어요. 2번부터 다시 해 주세요." : `Google 오류: ${p.get("error")}`, "err");
+    const code = p.get("code");
+    if (!code) return msg($("#yt-msg"), "주소에 code= 가 없어요. '연결할 수 없음' 화면의 주소를 복사했는지 확인해 주세요.", "err");
+    if (!ytClient || p.get("state") !== sess.get("state")) return msg($("#yt-msg"), "다른 시도의 주소예요. 1번 파일 고르기부터 다시 해 주세요.", "err");
+    e.target.disabled = true; msg($("#yt-msg"), "연결하는 중…");
+    try {
+      const res = await fetch("https://oauth2.googleapis.com/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: YT_REDIRECT,
+          client_id: ytClient.client_id, client_secret: ytClient.client_secret, code_verifier: sess.get("verifier") }),
+      });
+      const t = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(t.error === "invalid_grant" ? "로그인 시간이 지났거나 이미 쓴 주소예요. 2번부터 다시 해 주세요." : `Google 오류: ${t.error_description || t.error || res.status}`);
+      if (!t.refresh_token) throw new Error("오래 쓸 수 있는 토큰을 못 받았어요. myaccount.google.com/permissions 에서 '쇼츠 스튜디오' 권한을 삭제한 뒤 2번부터 다시 해 주세요.");
+      const granted = (t.scope || "").split(" ");
+      const token = JSON.stringify({
+        token: t.access_token, refresh_token: t.refresh_token, token_uri: "https://oauth2.googleapis.com/token",
+        client_id: ytClient.client_id, client_secret: ytClient.client_secret, scopes: granted,
+        universe_domain: "googleapis.com", account: "",
+        expiry: new Date(Date.now() + (t.expires_in || 3600) * 1000).toISOString().replace(/\.\d+Z$/, "Z"),
+      });
+      const pk = await gh(`${R()}/actions/secrets/public-key`);
+      await gh(`${R()}/actions/secrets/YOUTUBE_TOKEN`, { method: "PUT", body: { encrypted_value: window.encryptSecret(token, pk.key), key_id: pk.key_id } });
+      S.secrets.add("YOUTUBE_TOKEN");
+      const missing = YT_SCOPES.filter((s) => !granted.includes(s));
+      msg($("#yt-msg"), missing.length
+        ? "✓ 연결했어요. 다만 일부 권한(통계 등)을 체크하지 않으셨어요. 통계까지 보려면 2번부터 다시 하면서 모두 체크해 주세요."
+        : "✓ YouTube를 연결했어요! 이제 허락한 영상이 내 채널에 올라가고, 📊 통계도 모여요.", missing.length ? "" : "ok");
+      $("#yt-url").value = ""; ytClient = null; sess.set("verifier", ""); sess.set("state", "");
+      ytStep(1); renderKeys(); renderCaps(); toast("YouTube 연결 완료 ▶️");
+    } catch (err) { msg($("#yt-msg"), err.message, "err"); }
+    finally { e.target.disabled = false; }
+  });
+
   // ── 설정 ─────────────────────────────────────────────────────
   const KEYS = [
     { name: "ANTHROPIC_API_KEY", title: "Claude API 키", ph: "sk-ant-…", hint: "대본 다듬기·요청대로 고치기. Higgsfield 키가 없으면 AI 그림(일러스트)도 그려요.",
@@ -597,7 +684,7 @@
       hint: "AI 그림 배경(크레딧 사용). Claude 키가 없으면 대본 다듬기도 맡아요 (Agent API 권한 필요).", link: ["키 만들기", "https://cloud.higgsfield.ai/"],
       check: (v) => /^[^\s:]+:[^\s:]+$/.test(v) || "API Key와 Secret을 둘 다 넣어 주세요." },
     { name: "YOUTUBE_TOKEN", title: "YouTube 토큰", ph: '{"refresh_token": …} 전체를 붙여 넣기', area: true,
-      hint: "허락한 영상을 내 채널에 올릴 때 써요. 컴퓨터에서 한 번 만들어야 해요.",
+      hint: "보통은 위의 ▶️ YouTube 연결로 넣어요. 컴퓨터에서 만든 토큰 파일이 있으면 여기에 직접 붙여 넣어도 돼요.",
       link: ["만드는 법", `https://github.com/${S.repo}/blob/HEAD/docs/youtube.md`],
       check: (v) => { try { return !!JSON.parse(v).refresh_token || "refresh_token이 없는 JSON이에요."; } catch { return "JSON 형식이 아니에요. 파일 내용 전체를 붙여 넣어 주세요."; } } },
     { name: "PEXELS_API_KEY", title: "Pexels 키 (선택)", ph: "Pexels API 키", hint: "넣으면 배경에 무료 스톡 사진을 써요.",
@@ -661,10 +748,10 @@
     $("#token").placeholder = hasVault() ? "연결됨 — 바꾸려면 새 토큰 입력" : "github_pat_…";
     $("#new-pin").value = ""; $("#new-pin2").value = "";
     const connected = !!(S.token && S.login);
-    $("#keys-card").hidden = !connected; $("#upload-card").hidden = !connected;
+    $("#keys-card").hidden = !connected; $("#upload-card").hidden = !connected; $("#yt-card").hidden = !connected;
     if (!connected) return;
     renderKeys(); renderCaps();
-    await loadSecrets(); renderKeys(); renderCaps();
+    await loadSecrets(); renderKeys(); renderCaps(); ytStep(ytClient ? 2 : 1);
     try {
       $("#privacy").value = (await getVar("YOUTUBE_PRIVACY")) || "private";
       $("#publish-at").value = (await getVar("PUBLISH_AT")) || "";

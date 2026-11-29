@@ -196,3 +196,12 @@ textarea.short { min-height: 90px; }
 .proj small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
 .vstat .note { color: var(--warn); font-size: 13px; margin-top: 8px; }
 .vstat .links { margin-top: 10px; font-size: 14px; }
+
+/* ▶️ YouTube 연결 */
+.yt-step { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.yt-step > b { display: block; font-size: 15px; }
+.yt-step input[type=file] { margin-top: 8px; padding: 10px; }
+.btn-link { display: block; margin-top: 10px; text-align: center; padding: 14px; border-radius: 16px; font-weight: 700; text-decoration: none;
+  background: linear-gradient(135deg, var(--accent), #ff4f7b); color: #fff; }
+#yt-state { margin-top: 6px; }
+.key-edit button { white-space: nowrap; }
