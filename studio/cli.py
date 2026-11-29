@@ -67,6 +67,9 @@ def build_parser() -> argparse.ArgumentParser:
     app.add_argument("--no-browser", action="store_true", help="브라우저 자동으로 열지 않기")
     _add_render_options(app)
 
+    mob = sub.add_parser("mobile", help="(GitHub Actions용) 폰에서 연 이슈·댓글 처리")
+    mob.add_argument("event", type=Path, help="GITHUB_EVENT_PATH")
+
     sub.add_parser("youtube-auth", help="YouTube 업로드 권한 받기 (브라우저 로그인, 최초 1회)")
     return parser
 
@@ -160,6 +163,10 @@ def _run(args: argparse.Namespace) -> int | None:
 
         serve(args.host, args.port, open_browser=not args.no_browser,
               tts=args.tts, voice=args.voice, visuals=args.visuals, music=args.music)
+    elif args.command == "mobile":
+        from studio.mobile import handle
+
+        print(f"처리: {handle(args.event)}")
     elif args.command == "youtube-auth":
         from studio.auto.youtube import authorize
 

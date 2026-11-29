@@ -1,0 +1,88 @@
+name: 폰에서 쇼츠 만들기
+
+# '🎬 쇼츠 만들기' 이슈를 열면 영상을 만들고, 댓글 '허락'이면 YouTube에 올립니다.
+# 저장소 주인이 연 이슈·댓글만 처리합니다.
+
+on:
+  issues:
+    types: [opened]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: mobile-shorts-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  shorts:
+    if: >-
+      github.actor == github.repository_owner &&
+      contains(github.event.issue.labels.*.name, '쇼츠') &&
+      (github.event_name == 'issues' || github.event.issue.state == 'open')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+      YOUTUBE_PRIVACY: ${{ vars.YOUTUBE_PRIVACY || 'private' }}
+      PUBLISH_AT: ${{ vars.PUBLISH_AT }}
+    steps:
+      - name: 할 일이 있는 댓글인지 확인
+        id: check
+        env:
+          BODY: ${{ github.event.comment.body }}
+        run: |
+          if [ "${{ github.event_name }}" = "issues" ]; then echo "go=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          first=$(printf '%s' "$BODY" | head -n1 | sed 's/^[[:space:]]*//')
+          case "$first" in
+            허락*|승인*|올려*|ok*|OK*|다시*|수정*) echo "go=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "할 일이 없는 댓글입니다." ;;
+          esac
+
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.go == 'true'
+
+      - name: 작업 중 표시
+        if: steps.check.outputs.go == 'true'
+        run: gh issue comment ${{ github.event.issue.number }} --body "⏳ 작업을 시작했어요. 3~5분 걸립니다."
+
+      - uses: actions/setup-python@v5
+        if: steps.check.outputs.go == 'true'
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: ffmpeg, 한글 폰트, 패키지 설치
+        if: steps.check.outputs.go == 'true'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q ffmpeg fonts-noto-cjk
+          pip install -r requirements.txt
+
+      - name: YouTube 토큰 준비
+        if: steps.check.outputs.go == 'true'
+        env:
+          YOUTUBE_TOKEN: ${{ secrets.YOUTUBE_TOKEN }}
+        run: |
+          if [ -n "$YOUTUBE_TOKEN" ]; then
+            mkdir -p .secrets && printf '%s' "$YOUTUBE_TOKEN" > .secrets/youtube_token.json
+          fi
+
+      - name: 만들기 / 허락 / 다시
+        if: steps.check.outputs.go == 'true'
+        run: python -m studio mobile "$GITHUB_EVENT_PATH"
+
+      - name: 이야기·대본·상태 저장
+        if: always() && steps.check.outputs.go == 'true'
+        run: |
+          rm -rf .secrets
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add projects/ 2>/dev/null || true
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "폰에서 만든 쇼츠 기록 (#${{ github.event.issue.number }})"
+          for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 3; done
