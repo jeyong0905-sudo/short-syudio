@@ -186,12 +186,16 @@ def draft_as_is(story: str, title: str) -> ShortScript:
     paragraphs = [" ".join(l.strip() for l in block.splitlines() if l.strip() and not l.startswith("#"))
                   for block in re.split(r"\n\s*\n", body)]
     paragraphs = [p for p in paragraphs if p]
+    if len(paragraphs) == 1:  # 한 덩어리로 쓴 이야기는 두 문장씩 장면으로
+        sentences = re.findall(r"[^.!?。…]+[.!?。…]*", paragraphs[0])
+        sentences = [x.strip() for x in sentences if x.strip()]
+        paragraphs = [" ".join(sentences[i:i + 2]) for i in range(0, len(sentences), 2)]
     if not paragraphs:
         raise ValueError("story.md에 내용이 없습니다. 이야기와 초안을 먼저 써 주세요.")
     scenes = [Scene(narration=p, headline="", visual_query=title)
               for p in paragraphs]
     return ShortScript(title=title, scenes=scenes, description="", hashtags=["#shorts"],
-                       review_notes=["AI 없이 초안을 문단별로 나눴습니다. 키워드와 설명을 채워 주세요."])
+                       review_notes=["AI 없이 내 이야기를 그대로 장면으로 나눴습니다. 영상 길이는 이야기 분량을 따릅니다."])
 
 
 IDEAS_PROMPT = """\

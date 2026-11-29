@@ -37,6 +37,7 @@ def create_project(
     projects_dir: Path | None = None,
     templates_dir: Path | None = None,
     today: date | None = None,
+    unique: bool = False,
 ) -> Path:
     unknown = set(platforms) - set(PLATFORMS)
     if unknown:
@@ -45,7 +46,12 @@ def create_project(
     today = today or date.today()
     projects_dir = projects_dir or PROJECTS
     templates_dir = templates_dir or TEMPLATES
-    folder = projects_dir / f"{today.isoformat()}-{slugify(title)}"
+    base = f"{today.isoformat()}-{slugify(title)}"
+    folder = projects_dir / base
+    n = 2
+    while unique and folder.exists():  # 같은 날 같은 주제면 -2, -3 …
+        folder = projects_dir / f"{base}-{n}"
+        n += 1
     if folder.exists():
         raise FileExistsError(f"이미 있는 프로젝트입니다: {folder.name}")
 

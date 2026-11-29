@@ -60,6 +60,13 @@ def build_parser() -> argparse.ArgumentParser:
     ideas.add_argument("niche", help="채널 분야")
     ideas.add_argument("-n", "--count", type=int, default=10)
 
+    app = sub.add_parser("app", help="앱 화면으로 쓰기: 주제 → 이야기 → 길이 → 영상 → 허락")
+    app.add_argument("--host", default="127.0.0.1",
+                     help="0.0.0.0이면 같은 Wi-Fi의 폰에서도 접속 (비밀번호 없음, 집에서만)")
+    app.add_argument("--port", type=int, default=8765)
+    app.add_argument("--no-browser", action="store_true", help="브라우저 자동으로 열지 않기")
+    _add_render_options(app)
+
     sub.add_parser("youtube-auth", help="YouTube 업로드 권한 받기 (브라우저 로그인, 최초 1회)")
     return parser
 
@@ -148,6 +155,11 @@ def _run(args: argparse.Namespace) -> int | None:
         print("참고용 아이디어입니다. 마음에 드는 게 있으면 직접 이야기를 붙여 new로 시작하세요.")
         for topic in suggest_topics(args.niche, args.count):
             print(f"  - {topic}")
+    elif args.command == "app":
+        from studio.app.server import serve
+
+        serve(args.host, args.port, open_browser=not args.no_browser,
+              tts=args.tts, voice=args.voice, visuals=args.visuals, music=args.music)
     elif args.command == "youtube-auth":
         from studio.auto.youtube import authorize
 

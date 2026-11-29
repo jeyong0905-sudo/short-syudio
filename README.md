@@ -3,7 +3,25 @@
 내가 쓴 이야기와 초안으로 쇼츠(YouTube Shorts · Reels · TikTok) 세로 영상을 만드는 작업 공간입니다.
 Claude는 초안을 장면별 대본으로 **다듬기만** 하고, 대본과 영상은 **내가 검토하고 승인한 것만** 업로드됩니다.
 
-## 제작 흐름
+## 앱으로 쓰기 (추천)
+
+```bash
+pip install -r requirements.txt      # ffmpeg도 필요합니다
+python -m studio app                 # 브라우저가 열립니다 (http://localhost:8765)
+```
+
+1. **주제**를 한 줄로 적고
+2. **이야기**를 적거나 🎤 버튼으로 말하고
+3. **길이**(15·30·45·60초)를 고르면 → 대본·음성·자막·영상이 자동으로 만들어집니다
+4. 영상을 보고 **[허락하고 올리기]**를 누르면 YouTube에 올라갑니다 (허락 전에는 절대 안 올라감)
+
+- 마음에 안 들면 *대본 고치고 다시 만들기*로 고친 뒤 다시 만들 수 있고, *버리기*로 지울 수 있습니다.
+- `ANTHROPIC_API_KEY`가 있으면 Claude가 내 말을 살려 장면별로 다듬고, 없으면 내 이야기를 그대로 씁니다.
+- 폰에서 쓰려면 `python -m studio app --host 0.0.0.0` 후 같은 Wi-Fi에서 `http://<컴퓨터 IP>:8765` (비밀번호가 없으니 집에서만).
+- YouTube 연결은 [`docs/youtube.md`](docs/youtube.md) 1~2단계를 한 번만 하면 됩니다.
+
+## 명령어로 쓰기
+
 
 ```
 new ─▶ story.md 직접 작성 ─▶ draft ─▶ script.md 검토·수정 ─▶ render ─▶ 영상 확인 ─▶ approve ─▶ upload
@@ -44,7 +62,7 @@ short-syudio/
 ├── projects/      # 쇼츠 한 편당 폴더 하나 (YYYY-MM-DD-제목)
 │   └── <이름>/    # story.md(내 초안) · script.md(검토한 대본) · meta.json(상태) · upload.md
 ├── exports/       # 렌더링된 영상 (git 미추적)
-├── studio/        # 명령어 (python -m studio)
+├── studio/        # 명령어 (python -m studio), app/ = 앱 화면
 ├── docs/          # 제작 워크플로, YouTube 설정
 └── tests/
 ```
