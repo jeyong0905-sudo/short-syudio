@@ -67,8 +67,9 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(mobile.classify_comment("  허락합니다! "), ("allow", ""))
         self.assertEqual(mobile.classify_comment("다시\n첫 줄을 바꿔요"), ("redo", "첫 줄을 바꿔요"))
         self.assertEqual(mobile.classify_comment("다시: 짧게"), ("redo", "짧게"))
-        self.assertEqual(mobile.classify_comment("허락하지 마세요")[0], "none")
-        self.assertEqual(mobile.classify_comment("좋네요")[0], "none")
+        self.assertEqual(mobile.classify_comment("허락하지 마세요")[0], "note")
+        self.assertEqual(mobile.classify_comment("마크느낌\n"), ("note", "마크느낌"))
+        self.assertEqual(mobile.classify_comment("   ")[0], "none")
         self.assertEqual(mobile.classify_comment("만들기"), ("start", ""))
 
     def test_detect_issue_without_label(self):
@@ -120,6 +121,27 @@ class MobileFlowTest(ProjectFlowBase):
         self.assertIsNotNone(mobile.find_project(7))
         with self.assertRaises(ValueError):  # 이미 있으면 '다시'로 안내
             mobile.handle(self.event("만들기", labels=()), self.gh, quiet)
+
+    def test_note_comment_before_video_becomes_style(self):
+        quiet = lambda *_: None  # noqa: E731
+        with mock.patch("studio.auto.pipeline.draft_project", wraps=__import__(
+                "studio.auto.pipeline", fromlist=["draft_project"]).draft_project) as draft:
+            self.assertEqual(mobile.handle(self.event("마크느낌", labels=()), self.gh, quiet), "make")
+        self.assertEqual(draft.call_args.kwargs["tone"], "마크느낌")
+
+    def test_note_after_video_needs_claude_or_uses_it(self):
+        quiet = lambda *_: None  # noqa: E731
+        mobile.handle(self.event(), self.gh, quiet)
+        with self.assertRaises(ValueError):  # 키 없음 → 안내
+            mobile.handle(self.event("더 짧게"), self.gh, quiet)
+        self.assertIn("ANTHROPIC_API_KEY", self.gh.comments[-1][1])
+
+        from tests.test_auto import sample_script
+        with mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "x"}), \
+                mock.patch("studio.auto.script.revise_script", return_value=sample_script()) as rev:
+            self.assertEqual(mobile.handle(self.event("더 짧게"), self.gh, quiet), "note")
+        self.assertEqual(rev.call_args.args[1], "더 짧게")
+        self.assertIn("v2.mp4", self.gh.comments[-1][1])
 
     def test_error_is_reported_on_issue(self):
         with self.assertRaises(ValueError):

@@ -35,6 +35,7 @@ class Request:
     duration: int = 30
     polish: bool = True
     voice: str = VOICES["여성"]
+    tone: str = ""
 
 
 def parse_form(body: str) -> dict[str, str]:
@@ -69,7 +70,7 @@ def is_shorts_issue(issue: dict) -> bool:
 
 
 def classify_comment(body: str) -> tuple[str, str]:
-    """댓글 → (명령, 나머지). 명령: allow | redo | start | none"""
+    """댓글 → (명령, 나머지). 명령: allow | start | redo | note(그 밖의 요청) | none"""
     text = (body or "").strip()
     first, _, rest = text.partition("\n")
     head = first.strip().rstrip(".!~ ")
@@ -80,7 +81,7 @@ def classify_comment(body: str) -> tuple[str, str]:
     m = re.match(r"^(다시|수정)\s*:?\s*(.*)$", first.strip())
     if m:
         return "redo", (m.group(2) + "\n" + rest).strip()
-    return "none", ""
+    return ("note", text) if text else ("none", "")
 
 
 # ── GitHub (gh 명령) ─────────────────────────────────────────────
@@ -137,14 +138,18 @@ def make(issue: int, req: Request, gh: GitHub, log=print) -> Path:
     core.write_meta(folder, meta)
     (folder / "story.md").write_text(
         f"# {req.topic}\n\n> 목표 길이: {req.duration}초\n\n## 이야기\n{req.story}\n", encoding="utf-8")
-    draft_project(folder, as_is=not polish, log=log)
+    draft_project(folder, as_is=not polish, tone=req.tone, log=log)
     render_project(folder, Options(voice=req.voice, log=log))
     preview(folder, issue, gh)
     return folder
 
 
-def redo(issue: int, text: str, gh: GitHub, log=print) -> Path:
-    """'다시' 댓글: 대본 형식(## 장면)이면 대본을 바꾸고, 아니면 새 이야기로 다시 쓴다."""
+def redo(issue: int, text: str, gh: GitHub, log=print, instruction: bool = False) -> Path:
+    """다시 만들기.
+    - 대본 형식(## 장면)이면 그 대본으로
+    - 요청 댓글(instruction)이고 Claude가 있으면 요청대로 대본을 고쳐서
+    - 그 밖에는 새 이야기로 다시 쓴다
+    """
     from studio.auto.pipeline import Options, draft_project, render_project
     from studio.auto.script import ShortScript
 
@@ -154,12 +159,23 @@ def redo(issue: int, text: str, gh: GitHub, log=print) -> Path:
     meta = core.read_meta(folder)
     if meta["status"] == "published":
         raise ValueError("이미 올린 영상입니다. 새로 만들려면 새 이슈를 열어 주세요.")
-    if len(text.strip()) < 5:
+    if not text.strip() or (not instruction and len(text.strip()) < 5):
         raise ValueError("'다시' 다음 줄에 고친 이야기나 대본을 적어 주세요.")
 
     if re.search(r"^##\s*장면", text, flags=re.M):
         ShortScript.from_markdown(text)  # 형식 확인
         (folder / "script.md").write_text(text.strip() + "\n", encoding="utf-8")
+    elif instruction and os.environ.get("ANTHROPIC_API_KEY"):
+        from studio.auto.script import revise_script
+
+        log("요청대로 대본을 고치는 중…")
+        story = (folder / "story.md").read_text(encoding="utf-8")
+        script = revise_script((folder / "script.md").read_text(encoding="utf-8"), text,
+                               story, meta.get("duration_sec", 30))
+        (folder / "script.md").write_text(script.to_markdown(), encoding="utf-8")
+    elif instruction:
+        raise ValueError("요청대로 고치려면 Claude API 키(`ANTHROPIC_API_KEY`)가 필요해요. "
+                         "키 없이 고치려면 `다시` 다음 줄에 새 이야기를 적거나, 댓글의 대본을 복사해 고쳐 붙여 주세요.")
     else:
         story = (folder / "story.md").read_text(encoding="utf-8")
         head = story.split("## 이야기")[0]
@@ -205,7 +221,8 @@ def preview(folder: Path, issue: int, gh: GitHub) -> None:
 
 ---
 - 괜찮으면 **`허락`** 이라고 댓글을 달아 주세요. 그때 YouTube에 올라갑니다.
-- 고치려면 **`다시`** 라고 쓰고 다음 줄부터 고친 이야기를 적어 주세요. (위 대본을 복사해 고쳐 붙여도 됩니다)
+- 고칠 점은 그냥 댓글로 적어 주세요. 예) `더 짧게`, `첫 문장을 질문으로` (Claude 키 필요)
+- 이야기를 새로 쓰려면 **`다시`** 다음 줄에 적고, 대본을 직접 고치려면 위 대본을 복사해 고쳐 붙이세요.
 - 그만두려면 이슈를 닫으세요.""")
 
 
@@ -253,20 +270,24 @@ def handle(event_path: Path, gh: GitHub | None = None, log=print) -> str:
             make(number, parse_request(issue["body"]), gh, log=log)
             return "make"
         action, rest = classify_comment(event["comment"]["body"])
-        if action in ("start", "redo") and find_project(number) is None:
-            # 처음 만들 때 실패했거나 건너뛴 이슈: 이슈 내용으로 처음부터 만든다
+        if action == "none":
+            return action
+        if action == "allow":
+            allow(number, gh, log=log)
+            return action
+        if find_project(number) is None:
+            # 아직 영상이 없는 이슈: 이슈 내용으로 만들고, 댓글은 이야기('다시') 또는 스타일 요청으로
             req = parse_request(issue["body"])
-            if rest.strip():
+            if action == "redo" and rest.strip():
                 req.story = rest.strip()
+            elif action == "note":
+                req.tone = rest
             make(number, req, gh, log=log)
             return "make"
         if action == "start":
-            raise ValueError("이미 만든 영상이 있어요. 고치려면 '다시' 다음 줄에 고친 이야기를 적어 주세요.")
-        if action == "allow":
-            allow(number, gh, log=log)
-        elif action == "redo":
-            redo(number, rest, gh, log=log)
+            raise ValueError("이미 만든 영상이 있어요. 고칠 점을 댓글로 적어 주시면 그대로 고쳐서 다시 만들어요.")
+        redo(number, rest, gh, log=log, instruction=(action == "note"))
         return action
     except Exception as err:
-        gh.comment(number, f"⚠️ 만들지 못했어요: {err}\n\n고친 뒤 `다시` 댓글로 다시 시도하거나, 새 이슈를 열어 주세요.")
+        gh.comment(number, f"⚠️ 만들지 못했어요: {err}\n\n댓글로 다시 요청하거나, 새 이슈를 열어 주세요.")
         raise

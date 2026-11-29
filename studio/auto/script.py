@@ -182,6 +182,19 @@ def polish_draft(story: str, duration: int = 30, tone: str = "") -> ShortScript:
     return _ask_claude(POLISH_PROMPT, request, ShortScript)
 
 
+def revise_script(script_md: str, instruction: str, story: str = "", duration: int = 30) -> ShortScript:
+    """크리에이터의 요청(예: '더 짧게', '마크 느낌으로')대로 지금 대본을 고친다."""
+    request = (
+        f"목표 길이: 약 {duration}초\n\n"
+        "아래 대본을 크리에이터의 요청대로 고쳐 주세요. 요청과 관계없는 부분은 그대로 둡니다.\n"
+        "바꾼 곳은 review_notes에 적습니다.\n\n"
+        f"<request>\n{instruction.strip()}\n</request>\n\n"
+        f"<current_script>\n{script_md.strip()}\n</current_script>\n\n"
+        + (f"<original_story>\n{story.strip()}\n</original_story>" if story.strip() else "")
+    )
+    return _ask_claude(POLISH_PROMPT, request, ShortScript)
+
+
 def draft_as_is(story: str, title: str) -> ShortScript:
     """AI 없이 초안을 그대로 장면으로 나눈다: 빈 줄로 나뉜 문단 하나 = 장면 하나."""
     body = re.sub(r"<!--.*?-->", "", story, flags=re.S)

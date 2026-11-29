@@ -33,17 +33,15 @@ jobs:
       YOUTUBE_PRIVACY: ${{ vars.YOUTUBE_PRIVACY || 'private' }}
       PUBLISH_AT: ${{ vars.PUBLISH_AT }}
     steps:
-      - name: 할 일이 있는 댓글인지 확인
+      - name: 처리할 이벤트인지 확인
         id: check
         env:
           BODY: ${{ github.event.comment.body }}
         run: |
-          if [ "${{ github.event_name }}" = "issues" ]; then echo "go=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          first=$(printf '%s' "$BODY" | head -n1 | sed 's/^[[:space:]]*//')
-          case "$first" in
-            허락*|승인*|올려*|ok*|OK*|다시*|수정*|만들*|시작*) echo "go=true" >> "$GITHUB_OUTPUT" ;;
-            *) echo "할 일이 없는 댓글입니다." ;;
-          esac
+          # 이슈 열기, 또는 내용이 있는 댓글 (봇 댓글은 위 actor 조건으로 이미 제외)
+          if [ "${{ github.event_name }}" = "issues" ] || [ -n "$(printf '%s' "$BODY" | tr -d '[:space:]')" ]; then
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: actions/checkout@v4
         if: steps.check.outputs.go == 'true'
