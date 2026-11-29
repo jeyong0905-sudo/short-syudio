@@ -8,7 +8,11 @@ from pathlib import Path
 
 from studio import core
 
-SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
+SCOPES = [
+    "https://www.googleapis.com/auth/youtube.upload",        # 업로드
+    "https://www.googleapis.com/auth/youtube.readonly",      # 조회수·좋아요 읽기
+    "https://www.googleapis.com/auth/yt-analytics.readonly", # 시청 지속 시간 등 분석
+]
 SECRETS = core.ROOT / ".secrets"
 CLIENT_SECRET = Path(os.environ.get("YOUTUBE_CLIENT_SECRET_FILE", SECRETS / "client_secret.json"))
 TOKEN = Path(os.environ.get("YOUTUBE_TOKEN_FILE", SECRETS / "youtube_token.json"))
@@ -41,7 +45,8 @@ def _credentials(token: Path = TOKEN):
 
     if not token.is_file():
         raise UploadError("YouTube 토큰이 없습니다. 먼저 `python -m studio youtube-auth`를 실행하세요.")
-    creds = Credentials.from_authorized_user_file(str(token), SCOPES)
+    # 토큰 파일에 적힌 권한 그대로 쓴다 (예전 업로드 전용 토큰도 업로드는 계속 됨)
+    creds = Credentials.from_authorized_user_file(str(token))
     if not creds.valid:
         if creds.expired and creds.refresh_token:
             creds.refresh(Request())
@@ -148,6 +153,8 @@ def upload_project(folder: Path, privacy: str = "private", publish_at: datetime 
     meta = core.read_meta(folder)
     meta["links"] = {**meta.get("links", {}), "youtube": url}
     meta["status"] = "published"
+    meta["youtube_id"] = video_id
+    meta["published_at"] = (publish_at or datetime.now(timezone.utc)).astimezone(timezone.utc).isoformat(timespec="seconds")
     core.write_meta(folder, meta)
     log(f"완료: {url}")
     return url

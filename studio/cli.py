@@ -70,6 +70,8 @@ def build_parser() -> argparse.ArgumentParser:
     mob = sub.add_parser("mobile", help="(GitHub Actions용) 폰에서 연 이슈·댓글 처리")
     mob.add_argument("event", type=Path, help="GITHUB_EVENT_PATH")
 
+    sub.add_parser("stats", help="올린 영상의 조회수·시청 지속 시간·예상 조회수 모으기")
+
     sub.add_parser("youtube-auth", help="YouTube 업로드 권한 받기 (브라우저 로그인, 최초 1회)")
     return parser
 
@@ -167,6 +169,10 @@ def _run(args: argparse.Namespace) -> int | None:
         from studio.mobile import handle
 
         print(f"처리: {handle(args.event)}")
+    elif args.command == "stats":
+        from studio.auto.stats import collect
+
+        print(f"통계 {len(collect())}편 저장: stats/summary.json")
     elif args.command == "youtube-auth":
         from studio.auto.youtube import authorize
 

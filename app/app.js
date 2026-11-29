@@ -176,6 +176,7 @@
     if (view !== "detail") stopPoll();
     if (view === "home") loadList();
     if (view === "settings") loadSettings();
+    if (view === "stats") loadStats();
     if (view === "make") { step(1); refreshPolishDefault(); }
     window.scrollTo({ top: 0 });
   }
@@ -476,6 +477,117 @@
   function startPoll() { if (!S.poll) S.poll = setInterval(refreshDetail, 8000); }
   function stopPoll() { clearInterval(S.poll); S.poll = null; }
   document.addEventListener("visibilitychange", () => { if (!document.hidden && S.current && !$('[data-view="detail"]').hidden) refreshDetail(); });
+
+  // ── 📊 통계 (서버가 모아 둔 stats/summary.json 을 읽는다) ──────────
+  const nf = new Intl.NumberFormat("ko-KR");
+  const fmt = (n) => (n === null || n === undefined ? "–" : nf.format(Math.round(n)));
+  const sec = (n) => (n === null || n === undefined ? "–" : n >= 60 ? `${Math.floor(n / 60)}분 ${Math.round(n % 60)}초` : `${Math.round(n * 10) / 10}초`);
+
+  async function loadStats() {
+    msg($("#st-msg"), "");
+    if (!S.token) { $("#st-empty").hidden = false; return; }
+    try {
+      const res = await gh(`${R()}/contents/stats/summary.json`, { raw: true });
+      if (res.status === 404) { renderStats({ videos: [] }); return; }
+      if (!res.ok) throw new Error(`통계를 불러오지 못했어요 (${res.status})`);
+      const file = await res.json();
+      const bytes = Uint8Array.from(atob(file.content.replace(/\n/g, "")), (c) => c.charCodeAt(0));
+      renderStats(JSON.parse(new TextDecoder().decode(bytes)));
+    } catch (err) { msg($("#st-msg"), err.message, "err"); }
+  }
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  function sparkline(daily) {
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 300 56"); svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("class", "spark"); svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", `일별 조회수 ${daily.length}일`);
+    const vals = daily.map((d) => d.views);
+    if (vals.length < 2) return svg;
+    const max = Math.max(...vals, 1), step = 300 / (vals.length - 1);
+    const pts = vals.map((v, i) => [i * step, 52 - (v / max) * 46]);
+    const line = document.createElementNS(NS, "polyline");
+    line.setAttribute("points", pts.map((p) => p.join(",")).join(" "));
+    const area = document.createElementNS(NS, "polygon");
+    area.setAttribute("points", `0,56 ${pts.map((p) => p.join(",")).join(" ")} 300,56`);
+    const dot = document.createElementNS(NS, "circle");
+    const last = pts[pts.length - 1];
+    dot.setAttribute("cx", last[0]); dot.setAttribute("cy", last[1]); dot.setAttribute("r", 3.5);
+    svg.append(area, line, dot);
+    return svg;
+  }
+
+  function renderStats(data) {
+    const videos = data.videos || [];
+    $("#st-empty").hidden = videos.length > 0;
+    $("#st-updated").textContent = data.updated_at
+      ? `마지막으로 모은 때: ${new Date(data.updated_at).toLocaleString("ko-KR", { month: "long", day: "numeric", hour: "numeric", minute: "2-digit" })} · 매일 아침 자동`
+      : "매일 아침 6시 43분에 YouTube에서 자동으로 모아요.";
+    const totals = $("#st-totals"); totals.replaceChildren();
+    const withAvg = videos.filter((v) => v.avg_view_pct !== null && v.avg_view_pct !== undefined);
+    [["총 조회수", fmt(videos.reduce((a, v) => a + (v.views || 0), 0))],
+     ["올린 영상", fmt(videos.length)],
+     ["평균 시청 비율", withAvg.length ? `${Math.round(withAvg.reduce((a, v) => a + v.avg_view_pct, 0) / withAvg.length)}%` : "–"]]
+      .forEach(([label, value]) => { const d = el("div"); d.append(el("b", "", value), el("small", "", label)); totals.append(d); });
+
+    const list = $("#st-list"); list.replaceChildren();
+    for (const v of videos) {
+      const card = el("div", "card vstat");
+      card.append(el("h3", "", v.title || v.name),
+        el("p", "when", `${new Date(v.published_at).toLocaleDateString("ko-KR", { month: "long", day: "numeric" })} 올림 · ${v.days_since}일째`));
+      const big = el("div", "big", fmt(v.views)); big.append(el("small", "", "조회"));
+      card.append(big);
+      if ((v.daily || []).length >= 2) card.append(sparkline(v.daily));
+
+      const m = el("div", "metrics");
+      const box = (label, value, extra) => { const d = el("div"); d.append(el("small", "", label), el("b", "", value)); if (extra) d.append(extra); m.append(d); };
+      const pct = v.avg_view_pct;
+      const bar = el("div", "retention"); const fill = el("span"); fill.style.width = `${Math.min(100, pct || 0)}%`; bar.append(fill);
+      box("평균 시청 시간", v.length_sec ? `${sec(v.avg_view_sec)} / ${sec(v.length_sec)}` : sec(v.avg_view_sec));
+      box("끝까지 본 비율(평균)", pct === null || pct === undefined ? "–" : `${pct}%`, pct === null || pct === undefined ? null : bar);
+      box("좋아요 · 댓글", `${fmt(v.likes)} · ${fmt(v.comments)}`);
+      box("공유 · 구독 증가", `${fmt(v.shares)} · ${fmt(v.subscribers_gained)}`);
+      card.append(m);
+
+      const p = v.projected || {};
+      const proj = el("div", "proj");
+      const parts = [];
+      if (p.d7 !== null && p.d7 !== undefined) parts.push(`7일째 약 ${fmt(p.d7)}회`);
+      if (p.d30 !== null && p.d30 !== undefined) parts.push(`30일째 약 ${fmt(p.d30)}회`);
+      if (parts.length) {
+        proj.append("📈 예상 조회수 ", el("b", "", parts.join(" · ")),
+          el("small", "", "최근 일별 조회수가 줄어드는 속도로 계산한 추정치예요. 추천에 다시 걸리면 크게 달라질 수 있어요."));
+        card.append(proj);
+      }
+      if (v.note) card.append(el("p", "note", v.note));
+      if (v.youtube && /^https:\/\//.test(v.youtube)) {
+        const links = el("p", "links");
+        const a = el("a", "", "YouTube에서 보기 ▶"); a.href = v.youtube; a.target = "_blank"; a.rel = "noopener";
+        links.append(a); card.append(links);
+      }
+      list.append(card);
+    }
+  }
+
+  $("#st-refresh").addEventListener("click", async (e) => {
+    e.target.disabled = true; msg($("#st-msg"), "");
+    try {
+      const branch = (await gh(R())).default_branch;
+      await gh(`${R()}/actions/workflows/stats.yml/dispatches`, { method: "POST", body: { ref: branch } });
+      msg($("#st-msg"), "모으기 시작했어요. 1~2분 뒤 ↻ 를 다시 누르면 새 통계가 보여요.", "ok");
+    } catch (err) {
+      msg($("#st-msg"), /권한/.test(err.message)
+        ? "지금 모으려면 토큰에 Actions 읽기·쓰기 권한이 필요해요. 없어도 매일 아침 자동으로 모아요."
+        : err.message, "err");
+    } finally { e.target.disabled = false; setTimeout(loadStats, 90000); }
+  });
 
   // ── 설정 ─────────────────────────────────────────────────────
   const KEYS = [

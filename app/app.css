@@ -171,3 +171,28 @@ textarea.short { min-height: 90px; }
 .caps li b { font-weight: 600; }
 .caps li span { color: var(--muted); text-align: right; }
 .caps li span.on { color: var(--good); font-weight: 700; }
+
+/* 📊 통계 */
+.totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.totals div { background: var(--bg2); border-radius: 14px; padding: 10px; text-align: center; }
+.totals b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+.totals small { color: var(--muted); font-size: 12px; }
+.vstat h3 { font-size: 17px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vstat .when { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.vstat .big { display: flex; align-items: baseline; gap: 8px; margin-top: 10px; font-size: 32px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.vstat .big small { font-size: 14px; font-weight: 600; color: var(--muted); }
+.spark { width: 100%; height: 56px; display: block; margin-top: 8px; }
+.spark polyline { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.spark polygon { fill: var(--accent); opacity: .15; }
+.spark circle { fill: var(--accent2); }
+.metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.metrics div { background: var(--bg2); border-radius: 12px; padding: 10px 12px; }
+.metrics small { display: block; color: var(--muted); font-size: 12px; }
+.metrics b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.retention { height: 8px; background: var(--line); border-radius: 8px; overflow: hidden; margin-top: 6px; }
+.retention span { display: block; height: 100%; background: var(--good); border-radius: 8px; }
+.proj { margin-top: 12px; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 12px; font-size: 14px; }
+.proj b { color: var(--accent2); font-variant-numeric: tabular-nums; }
+.proj small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.vstat .note { color: var(--warn); font-size: 13px; margin-top: 8px; }
+.vstat .links { margin-top: 10px; font-size: 14px; }

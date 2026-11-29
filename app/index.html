@@ -145,6 +145,22 @@
     </div>
   </section>
 
+  <!-- 📊 통계 -->
+  <section data-view="stats" hidden class="stack">
+    <div class="card">
+      <div class="key"><b>📊 내 영상 성적</b><button id="st-refresh" class="ghost mini">↻ 지금 모으기</button></div>
+      <p class="hint" id="st-updated">매일 아침 6시 43분에 YouTube에서 자동으로 모아요.</p>
+      <div class="totals" id="st-totals"></div>
+    </div>
+    <div id="st-list" class="stack"></div>
+    <div class="card" id="st-empty" hidden>
+      <p class="eyebrow">아직 통계가 없어요</p>
+      <h2>영상을 올리면 여기에 성적이 나와요</h2>
+      <p class="hint">조회수, 평균 시청 시간, 끝까지 본 비율, 일별 조회수, 7일·30일 예상 조회수를 보여 줘요. YouTube 분석 데이터는 1~3일 늦게 들어와요.</p>
+    </div>
+    <p class="msg" id="st-msg"></p>
+  </section>
+
   <!-- ⚙️ 설정 -->
   <section data-view="settings" hidden class="stack">
     <div class="card">
@@ -164,6 +180,7 @@
           <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub 토큰 만들기</a> (Fine-grained)</li>
           <li>Repository access: <b>Only select repositories</b> → 이 저장소 선택</li>
           <li>Expiration: <b>90일</b> 이하 권장 (만료되면 새로 만들어 넣으면 돼요)</li>
+          <li>(선택) <b>Actions</b> 읽기·쓰기를 켜면 📊 통계를 '지금 모으기'로 바로 새로 고칠 수 있어요</li>
           <li>Permissions(Repository): <b>Issues</b> 읽기·쓰기, <b>Secrets</b> 읽기·쓰기, <b>Variables</b> 읽기·쓰기, <b>Contents</b> 읽기 — 이 외에는 켜지 마세요</li>
           <li>만든 토큰을 복사해 위에 붙여 넣기</li>
         </ol>
@@ -205,6 +222,7 @@
 <nav class="tabs"><div>
   <button data-tab="home" class="on"><span>🏠</span>홈</button>
   <button data-tab="make" class="make"><span>🎬</span>만들기</button>
+  <button data-tab="stats"><span>📊</span>통계</button>
   <button data-tab="settings"><span>⚙️</span>설정</button>
 </div></nav>
 <canvas id="confetti" hidden></canvas>
