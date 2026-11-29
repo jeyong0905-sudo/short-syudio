@@ -1,0 +1,504 @@
+/* 쇼츠 스튜디오 앱
+ * - 입력 화면은 이 앱, 제작 서버는 내 GitHub 저장소의 Actions(.github/workflows/mobile-shorts.yml)
+ * - 만들기 = '쇼츠 만들기' 양식과 같은 형식의 이슈 열기, 허락/고치기 = 그 이슈에 댓글
+ * - 서버가 단 댓글의 숨은 표시(<!-- shorts:종류 {...} -->)로 진행 상태를 읽는다
+ * - GitHub 토큰은 이 기기 localStorage에만, API 키들은 저장소 Secrets에 암호화해서 넣는다
+ */
+(() => {
+  "use strict";
+  const $ = (s) => document.querySelector(s);
+  const $$ = (s) => [...document.querySelectorAll(s)];
+  const API = "https://api.github.com";
+  const BOT = "github-actions[bot]";
+
+  // ── 저장 (실패해도 앱은 동작) ─────────────────────────────────
+  const store = {
+    get(k) { try { return localStorage.getItem("ss." + k) || ""; } catch { return ""; } },
+    set(k, v) { try { v ? localStorage.setItem("ss." + k, v) : localStorage.removeItem("ss." + k); } catch {} },
+  };
+
+  function defaultRepo() {
+    const host = location.hostname;
+    const seg = location.pathname.split("/").filter(Boolean)[0];
+    if (host.endsWith(".github.io") && seg) return `${host.split(".")[0]}/${seg}`;
+    return "jeyong0905-sudo/short-syudio";
+  }
+
+  const S = {
+    token: store.get("token"),
+    repo: store.get("repo") || defaultRepo(),
+    login: store.get("login"),
+    private: store.get("private") === "1",
+    secrets: new Set(),
+    shorts: [],
+    current: null,
+    poll: null,
+  };
+
+  // ── GitHub API ────────────────────────────────────────────────
+  async function gh(path, { method = "GET", body, raw } = {}) {
+    if (!S.token) throw new Error("설정에서 GitHub 토큰을 먼저 넣어 주세요.");
+    const res = await fetch(API + path, {
+      method,
+      headers: {
+        Authorization: "Bearer " + S.token,
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        ...(body ? { "Content-Type": "application/json" } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (raw) return res;
+    if (res.status === 204) return null;
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const why = {
+        401: "토큰이 맞지 않거나 만료됐어요. 설정에서 새 토큰을 넣어 주세요.",
+        403: "토큰 권한이 부족해요. 설정의 '토큰 만드는 법'에 있는 권한을 모두 켜 주세요.",
+        404: "저장소를 찾을 수 없어요. 저장소 이름과 토큰의 저장소 선택을 확인해 주세요.",
+      }[res.status];
+      throw new Error(why || data.message || `GitHub 오류 (${res.status})`);
+    }
+    return data;
+  }
+  const R = () => `/repos/${S.repo}`;
+
+  // ── 이슈 형식 (studio/mobile.py와 같은 양식) ───────────────────
+  function issueBody({ topic, story, length, polish, voice, tone }) {
+    const f = (k, v) => `### ${k}\n\n${v || "_No response_"}\n`;
+    return [f("주제", topic), f("이야기", story), f("길이", length),
+      f("Claude가 다듬기", polish ? "예" : "아니요 (내 이야기 그대로)"), f("목소리", voice), f("분위기", tone)].join("\n");
+  }
+  const isShorts = (i) => !i.pull_request && /### 주제/.test(i.body || "") && /### 이야기/.test(i.body || "");
+  const topicOf = (i) => ((i.body || "").match(/### 주제\s+([^\n]+)/) || [])[1] || i.title.replace(/^🎬\s*/, "");
+
+  function readMarker(text) {
+    const m = /<!-- shorts:(\w+) ([\s\S]*?) -->/.exec(text || "");
+    if (!m) return null;
+    try { return { kind: m[1], ...JSON.parse(m[2]) }; } catch { return { kind: m[1] }; }
+  }
+
+  /** 이슈와 댓글로 지금 상태를 판단한다. */
+  function statusOf(issue, comments) {
+    let last = null, lastAt = 0, lastPreview = null, userAt = new Date(issue.created_at).getTime();
+    for (const c of comments) {
+      const at = new Date(c.created_at).getTime();
+      if (c.user && c.user.login === BOT) {
+        const mk = readMarker(c.body);
+        if (mk) { last = mk; lastAt = at; if (mk.kind === "preview") lastPreview = mk; }
+      } else if ((c.body || "").trim()) {
+        userAt = Math.max(userAt, at);
+      }
+    }
+    let kind = last ? last.kind : "waiting";
+    if (last && userAt > lastAt && !["published"].includes(kind)) kind = "waiting"; // 내 요청을 아직 처리 전
+    if (issue.state === "closed" && kind !== "published") kind = "stopped";
+    return { kind, last, preview: lastPreview, since: Math.max(userAt, kind === "working" ? lastAt : 0) };
+  }
+
+  const LABEL = {
+    waiting: ["⏳", "대기 중"], working: ["🔨", "만드는 중"], preview: ["👀", "확인해 주세요"],
+    approved: ["✅", "허락함"], published: ["🏆", "올림"], error: ["⚠️", "오류"], stopped: ["💤", "그만둠"],
+  };
+
+  // ── 화면 전환 ─────────────────────────────────────────────────
+  function go(view) {
+    $$("[data-view]").forEach((el) => (el.hidden = el.dataset.view !== view));
+    $$("[data-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tab === view));
+    if (view !== "detail") stopPoll();
+    if (view === "home") loadList();
+    if (view === "settings") loadSettings();
+    if (view === "make") { step(1); refreshPolishDefault(); }
+    window.scrollTo({ top: 0 });
+  }
+  $$("[data-tab]").forEach((b) => b.addEventListener("click", () => go(b.dataset.tab)));
+  document.addEventListener("click", (e) => { const b = e.target.closest("[data-go]"); if (b) go(b.dataset.go); });
+
+  function toast(text, ms = 2600) {
+    const t = document.createElement("div");
+    t.className = "toast"; t.textContent = text; document.body.append(t);
+    setTimeout(() => t.remove(), ms);
+  }
+  function msg(el, text, kind = "") { el.textContent = text || ""; el.className = "msg " + kind; }
+
+  function setConn() {
+    const ok = !!(S.token && S.login);
+    $("#conn").textContent = ok ? `● ${S.login}` : "연결 전";
+    $("#conn").classList.toggle("ok", ok);
+    $("#setup-card").hidden = ok;
+  }
+
+  // ── 홈: 레벨·목록 ─────────────────────────────────────────────
+  const LEVELS = ["새싹", "루키", "크리에이터", "프로", "스타", "레전드"];
+  async function loadList() {
+    setConn();
+    if (!S.token) { renderList([]); return; }
+    try {
+      const issues = (await gh(`${R()}/issues?state=all&per_page=40&creator=${encodeURIComponent(S.login)}`)).filter(isShorts);
+      const withStatus = await Promise.all(issues.map(async (i) => {
+        const comments = i.comments ? await gh(`${R()}/issues/${i.number}/comments?per_page=100`).catch(() => []) : [];
+        return { issue: i, comments, status: statusOf(i, comments) };
+      }));
+      S.shorts = withStatus;
+      renderList(withStatus);
+    } catch (err) { toast(err.message, 4000); }
+  }
+
+  function renderList(items) {
+    const made = items.filter((x) => x.status.preview || ["published", "approved"].includes(x.status.kind)).length;
+    const pub = items.filter((x) => x.status.kind === "published").length;
+    const wait = items.filter((x) => x.status.kind === "preview").length;
+    const level = Math.floor(made / 3) + 1;
+    $("#lv").textContent = `Lv.${level} ${LEVELS[Math.min(level - 1, LEVELS.length - 1)]} 크리에이터`;
+    $("#xp").style.width = `${((made % 3) / 3) * 100 || 4}%`;
+    $("#xp-text").textContent = `다음 레벨까지 영상 ${3 - (made % 3)}편`;
+    $("#hero-title").textContent = wait ? `확인할 영상이 ${wait}편 있어요` : made ? "다음 이야기를 들려주세요" : "첫 쇼츠를 만들어 볼까요?";
+    $("#st-made").textContent = made; $("#st-pub").textContent = pub; $("#st-wait").textContent = wait;
+
+    const list = $("#list"); list.innerHTML = "";
+    $("#list-empty").hidden = items.length > 0;
+    for (const x of items) {
+      const [emo, label] = LABEL[x.status.kind] || ["•", x.status.kind];
+      const li = document.createElement("li");
+      li.innerHTML = `<span class="emoji"></span><span class="t"><b></b><small></small></span><span class="badge"></span>`;
+      li.querySelector(".emoji").textContent = emo;
+      li.querySelector("b").textContent = topicOf(x.issue);
+      li.querySelector("small").textContent = new Date(x.issue.created_at).toLocaleDateString("ko-KR", { month: "long", day: "numeric" });
+      const badge = li.querySelector(".badge"); badge.textContent = label; badge.classList.add(x.status.kind);
+      li.addEventListener("click", () => openDetail(x.issue.number));
+      list.append(li);
+    }
+  }
+  $("#refresh").addEventListener("click", () => { loadList(); toast("새로 고침"); });
+
+  // ── 만들기 ────────────────────────────────────────────────────
+  function step(n) {
+    $$("[data-step]").forEach((el) => (el.hidden = el.dataset.step !== String(n)));
+    const focus = { 1: "#topic", 2: "#story" }[n];
+    if (focus) setTimeout(() => $(focus).focus(), 60);
+  }
+  $$("[data-step-go]").forEach((b) => b.addEventListener("click", () => {
+    const to = Number(b.dataset.stepGo);
+    if (to === 2 && !$("#topic").value.trim()) return $("#topic").focus();
+    if (to === 3 && $("#story").value.trim().length < 5) { toast("이야기를 조금 더 들려주세요"); return $("#story").focus(); }
+    step(to);
+  }));
+  $("#topic").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); $('[data-step-go="2"]').click(); } });
+  for (const id of ["#len", "#voice"]) {
+    $(id).addEventListener("click", (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      $$(id + " button").forEach((x) => x.classList.toggle("sel", x === b));
+    });
+  }
+  const picked = (id) => ($(id + " button.sel") || {}).dataset?.v;
+
+  function refreshPolishDefault() {
+    const has = S.secrets.has("ANTHROPIC_API_KEY");
+    if (S.token && S.secrets.size === 0) return; // 아직 확인 전이면 그대로
+    $("#polish").checked = has;
+    $("#polish-hint").textContent = has ? "내 말은 살리고 순서와 훅만 다듬어요." : "설정 → 키 보관함에 Claude API 키를 넣으면 켤 수 있어요. 꺼져 있으면 내 이야기를 그대로 씁니다.";
+  }
+
+  $("#make-go").addEventListener("click", async () => {
+    const btn = $("#make-go"); btn.disabled = true; msg($("#make-msg"), "");
+    try {
+      const topic = $("#topic").value.trim();
+      const issue = await gh(`${R()}/issues`, {
+        method: "POST",
+        body: {
+          title: "🎬 " + topic,
+          body: issueBody({ topic, story: $("#story").value.trim(), length: picked("#len"), voice: picked("#voice"),
+            polish: $("#polish").checked, tone: $("#tone").value.trim() }),
+        },
+      });
+      $("#topic").value = ""; $("#story").value = ""; $("#tone").value = "";
+      toast("제작 시작! 🔨");
+      openDetail(issue.number, issue);
+    } catch (err) { msg($("#make-msg"), err.message, "err"); }
+    finally { btn.disabled = false; }
+  });
+
+  // 음성 입력
+  const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (Rec) {
+    const rec = new Rec(); rec.lang = "ko-KR"; rec.continuous = true; rec.interimResults = true;
+    let base = "", on = false;
+    $("#mic").hidden = false;
+    rec.onresult = (e) => {
+      let text = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        text += e.results[i][0].transcript;
+        if (e.results[i].isFinal) { base += text.trim() + " "; text = ""; }
+      }
+      $("#story").value = (base + text).trimStart();
+    };
+    rec.onend = () => { if (on) try { rec.start(); } catch {} };
+    rec.onerror = (e) => { if (e.error === "not-allowed") { on = false; $("#mic").classList.remove("rec"); $("#mic-hint").textContent = "마이크 권한을 허용해 주세요"; } };
+    $("#mic-btn").addEventListener("click", () => {
+      on = !on; $("#mic").classList.toggle("rec", on);
+      $("#mic-btn").textContent = on ? "⏹ 그만" : "🎤 말로 하기";
+      if (on) { base = $("#story").value ? $("#story").value.trim() + " " : ""; rec.start(); } else rec.stop();
+    });
+  }
+
+  // ── 영상 하나 (진행·확인·허락) ─────────────────────────────────
+  const STAGES = [[0, "대기열에 들어갔어요"], [25, "대본을 쓰는 중"], [80, "목소리를 입히는 중"], [140, "화면을 그리는 중"], [200, "영상을 합치는 중"]];
+  let videoKey = null;
+
+  async function openDetail(number, issue) {
+    go("detail");
+    S.current = number; videoKey = null;
+    $("#d-video").removeAttribute("src");
+    msg($("#d-msg"), "");
+    $("#d-title").textContent = issue ? topicOf(issue) : "불러오는 중…";
+    await refreshDetail();
+  }
+
+  async function refreshDetail() {
+    const n = S.current; if (!n) return;
+    try {
+      const [issue, comments] = await Promise.all([gh(`${R()}/issues/${n}`), gh(`${R()}/issues/${n}/comments?per_page=100`)]);
+      if (S.current !== n) return;
+      renderDetail(issue, comments, statusOf(issue, comments));
+    } catch (err) { msg($("#d-msg"), err.message, "err"); }
+  }
+
+  function renderDetail(issue, comments, st) {
+    $("#d-title").textContent = topicOf(issue);
+    const [emo, label] = LABEL[st.kind] || ["", st.kind];
+    const badge = $("#d-badge"); badge.className = "badge " + st.kind; badge.textContent = `${emo} ${label}`;
+    const busy = st.kind === "waiting" || st.kind === "working";
+    $("#d-working").hidden = !busy;
+    $("#d-preview").hidden = busy || !st.preview || st.kind === "stopped";
+    $("#d-done").hidden = !["published", "approved"].includes(st.kind);
+    $("#d-actions").hidden = st.kind !== "preview" && st.kind !== "error";
+    msg($("#d-msg"), "");
+
+    if (busy) {
+      startPoll();
+      const elapsed = Math.max(0, (Date.now() - st.since) / 1000);
+      $("#d-working-title").textContent = st.preview ? "요청대로 다시 만드는 중" : "영상을 만들고 있어요";
+      const ul = $("#stages"); ul.innerHTML = "";
+      STAGES.forEach(([t, text], i) => {
+        const next = STAGES[i + 1] ? STAGES[i + 1][0] : Infinity;
+        const li = document.createElement("li");
+        li.textContent = (elapsed >= next ? "✔ " : elapsed >= t ? "▶ " : "· ") + text;
+        li.className = elapsed >= next ? "done" : elapsed >= t ? "now" : "";
+        ul.append(li);
+      });
+      $("#d-bar").style.width = `${Math.min(95, (elapsed / 260) * 100)}%`;
+      if (elapsed > 900) msg($("#d-msg"), "평소보다 오래 걸리고 있어요. 저장소의 Actions 탭에서 진행 상황을 확인해 보세요.", "err");
+    } else {
+      stopPoll();
+    }
+
+    if (st.preview && !busy) showPreview(st.preview);
+    if (st.kind === "error") msg($("#d-msg"), "⚠️ " + (st.last.message || "만들지 못했어요."), "err");
+    $("#d-retry-row").hidden = !(st.kind === "error" && !st.preview);
+    if (st.kind === "stopped") msg($("#d-msg"), "그만둔 영상이에요.");
+    if (st.kind === "published") {
+      $("#d-done-title").textContent = st.last.publish_at ? "예약했어요!" : "올렸어요!";
+      $("#d-done-text").innerHTML = "";
+      const a = document.createElement("a"); a.href = st.last.youtube; a.target = "_blank"; a.rel = "noopener"; a.textContent = "YouTube에서 보기 ▶";
+      $("#d-done-text").append(a);
+      if (sessionStorage.getItem("ss.cel") !== String(issue.number)) { confetti(); try { sessionStorage.setItem("ss.cel", issue.number); } catch {} }
+    }
+    if (st.kind === "approved") {
+      $("#d-done-title").textContent = "허락했어요";
+      $("#d-done-text").textContent = "YouTube 토큰을 키 보관함에 넣으면 다음부터 바로 올라가요. 그 전에 허락한 영상은 매일 자동 업로드가 켜져 있을 때 차례로 올라갑니다.";
+    }
+    $("#d-allow").textContent = S.secrets.has("YOUTUBE_TOKEN") ? "✅ 허락하고 올리기" : "✅ 허락하기";
+  }
+
+  async function showPreview(p) {
+    $("#d-notes").innerHTML = "";
+    for (const n of p.notes || []) { const li = document.createElement("li"); li.textContent = n; $("#d-notes").append(li); }
+    $("#d-script").textContent = p.script || "";
+    if (videoKey === p.asset) return;
+    videoKey = p.asset;
+    const video = $("#d-video");
+    if (!S.private) { video.src = p.url; return; }
+    try { // 비공개 저장소: 토큰으로 받아서 재생
+      const rel = await gh(`${R()}/releases/tags/previews`);
+      const asset = rel.assets.find((a) => a.name === p.asset);
+      const res = await fetch(asset.url, { headers: { Authorization: "Bearer " + S.token, Accept: "application/octet-stream" } });
+      if (!res.ok) throw new Error();
+      video.src = URL.createObjectURL(await res.blob());
+    } catch {
+      msg($("#d-msg"), "비공개 저장소라 여기서 재생하지 못했어요. GitHub 앱에서 이슈를 열어 '영상 보기'를 눌러 주세요.", "err");
+    }
+  }
+
+  async function comment(text) {
+    await gh(`${R()}/issues/${S.current}/comments`, { method: "POST", body: { body: text } });
+    await refreshDetail();
+  }
+  $("#d-allow").addEventListener("click", async (e) => {
+    e.target.disabled = true;
+    try { await comment("허락"); toast("허락했어요! 올리는 중 🚀"); } catch (err) { msg($("#d-msg"), err.message, "err"); }
+    finally { e.target.disabled = false; }
+  });
+  $("#d-fix-go").addEventListener("click", async (e) => {
+    const text = $("#d-fix").value.trim();
+    if (!text) return $("#d-fix").focus();
+    e.target.disabled = true;
+    try {
+      const hasPreview = !$("#d-preview").hidden;
+      await comment(hasPreview ? text : `다시\n${text}`);
+      $("#d-fix").value = ""; $("#d-fix-box").open = false; toast("다시 만드는 중 🔨");
+    } catch (err) { msg($("#d-msg"), err.message, "err"); }
+    finally { e.target.disabled = false; }
+  });
+  $("#d-stop").addEventListener("click", async () => {
+    if (!confirm("이 영상을 그만둘까요? (나중에 GitHub에서 다시 열 수 있어요)")) return;
+    try { await gh(`${R()}/issues/${S.current}`, { method: "PATCH", body: { state: "closed" } }); go("home"); }
+    catch (err) { msg($("#d-msg"), err.message, "err"); }
+  });
+
+  $("#d-retry").addEventListener("click", async (e) => {
+    e.target.disabled = true;
+    try { await comment("만들기"); toast("다시 만드는 중 🔨"); } catch (err) { msg($("#d-msg"), err.message, "err"); }
+    finally { e.target.disabled = false; }
+  });
+
+  function startPoll() { if (!S.poll) S.poll = setInterval(refreshDetail, 8000); }
+  function stopPoll() { clearInterval(S.poll); S.poll = null; }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && S.current && !$('[data-view="detail"]').hidden) refreshDetail(); });
+
+  // ── 설정 ─────────────────────────────────────────────────────
+  const KEYS = [
+    { name: "ANTHROPIC_API_KEY", title: "Claude API 키", ph: "sk-ant-…", hint: "대본 다듬기, 요청대로 고치기에 써요.",
+      link: ["키 만들기", "https://console.anthropic.com/settings/keys"], check: (v) => /^sk-ant-/.test(v) || "sk-ant- 로 시작하는 키인지 확인해 주세요." },
+    { name: "YOUTUBE_TOKEN", title: "YouTube 토큰", ph: '{"refresh_token": …} 전체를 붙여 넣기', area: true,
+      hint: "허락한 영상을 내 채널에 올릴 때 써요. 컴퓨터에서 한 번 만들어야 해요.",
+      link: ["만드는 법", `https://github.com/${S.repo}/blob/HEAD/docs/youtube.md`],
+      check: (v) => { try { return !!JSON.parse(v).refresh_token || "refresh_token이 없는 JSON이에요."; } catch { return "JSON 형식이 아니에요. 파일 내용 전체를 붙여 넣어 주세요."; } } },
+    { name: "PEXELS_API_KEY", title: "Pexels 키 (선택)", ph: "Pexels API 키", hint: "넣으면 배경에 무료 스톡 사진을 써요.",
+      link: ["키 만들기", "https://www.pexels.com/api/"], check: () => true },
+  ];
+
+  function renderKeys() {
+    const box = $("#keys"); box.innerHTML = "";
+    KEYS.forEach((k, i) => {
+      if (i) box.append(Object.assign(document.createElement("hr"), { className: "sep" }));
+      const wrap = document.createElement("div");
+      wrap.innerHTML = `<div class="key"><b></b><span class="state"></span></div><p class="hint"></p>
+        <div class="key-edit">${k.area ? "<textarea class=\"mono\"></textarea>" : "<input type=\"password\" autocapitalize=\"off\" autocorrect=\"off\" spellcheck=\"false\">"}<button>저장</button></div><p class="msg"></p>`;
+      wrap.querySelector("b").textContent = k.title;
+      const has = S.secrets.has(k.name);
+      const state = wrap.querySelector(".state"); state.textContent = has ? "✓ 저장됨" : "비어 있음"; state.classList.toggle("ok", has);
+      const hint = wrap.querySelector(".hint"); hint.textContent = k.hint + " ";
+      const a = document.createElement("a"); a.href = k.link[1]; a.target = "_blank"; a.rel = "noopener"; a.textContent = k.link[0]; hint.append(a);
+      const field = wrap.querySelector("input, textarea"); field.placeholder = has ? "새 값으로 바꾸려면 입력" : k.ph;
+      const out = wrap.querySelector(".msg");
+      wrap.querySelector("button").addEventListener("click", async (e) => {
+        const v = field.value.trim();
+        if (!v) return field.focus();
+        const ok = k.check(v); if (ok !== true) return msg(out, ok, "err");
+        e.target.disabled = true;
+        try {
+          const pk = await gh(`${R()}/actions/secrets/public-key`);
+          await gh(`${R()}/actions/secrets/${k.name}`, { method: "PUT", body: { encrypted_value: window.encryptSecret(v, pk.key), key_id: pk.key_id } });
+          field.value = ""; S.secrets.add(k.name); renderKeys(); toast(`${k.title} 저장 완료 🔐`);
+        } catch (err) { msg(out, err.message, "err"); }
+        finally { e.target.disabled = false; }
+      });
+      box.append(wrap);
+    });
+  }
+
+  async function loadSecrets() {
+    try { S.secrets = new Set((await gh(`${R()}/actions/secrets?per_page=100`)).secrets.map((s) => s.name)); }
+    catch { /* 권한이 없으면 비워 둔다 */ }
+  }
+
+  async function getVar(name) {
+    const res = await gh(`${R()}/actions/variables/${name}`, { raw: true });
+    return res.ok ? (await res.json()).value : "";
+  }
+  async function setVar(name, value) {
+    const exists = (await gh(`${R()}/actions/variables/${name}`, { raw: true })).ok;
+    if (!value) { if (exists) await gh(`${R()}/actions/variables/${name}`, { method: "DELETE" }); return; }
+    if (exists) await gh(`${R()}/actions/variables/${name}`, { method: "PATCH", body: { name, value } });
+    else await gh(`${R()}/actions/variables`, { method: "POST", body: { name, value } });
+  }
+
+  async function loadSettings() {
+    $("#repo").value = S.repo;
+    $("#token").value = "";
+    $("#token").placeholder = S.token ? "연결됨 — 바꾸려면 새 토큰 입력" : "github_pat_…";
+    const connected = !!(S.token && S.login);
+    $("#keys-card").hidden = !connected; $("#upload-card").hidden = !connected;
+    if (!connected) return;
+    renderKeys();
+    await loadSecrets(); renderKeys();
+    try {
+      $("#privacy").value = (await getVar("YOUTUBE_PRIVACY")) || "private";
+      $("#publish-at").value = (await getVar("PUBLISH_AT")) || "";
+    } catch {}
+  }
+
+  $("#gh-save").addEventListener("click", async (e) => {
+    const repo = $("#repo").value.trim().replace(/^https?:\/\/github\.com\//, "").replace(/\/$/, "");
+    const token = $("#token").value.trim() || S.token;
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return msg($("#gh-msg"), "저장소는 '아이디/저장소' 형식으로 적어 주세요.", "err");
+    if (!token) return msg($("#gh-msg"), "GitHub 토큰을 넣어 주세요.", "err");
+    e.target.disabled = true; msg($("#gh-msg"), "확인하는 중…");
+    const prev = { token: S.token, repo: S.repo };
+    S.token = token; S.repo = repo;
+    try {
+      const [user, info] = await Promise.all([gh("/user"), gh(`/repos/${repo}`)]);
+      S.login = user.login; S.private = !!info.private;
+      store.set("token", token); store.set("repo", repo); store.set("login", user.login); store.set("private", S.private ? "1" : "");
+      setConn();
+      msg($("#gh-msg"), `✓ ${user.login} 님으로 연결했어요.` + (S.private ? "" :
+        "\n⚠️ 공개 저장소라 이야기·대본·미리보기 영상을 누구나 볼 수 있어요. (API 키는 암호화돼서 안전합니다)"), S.private ? "ok" : "");
+      await loadSettings();
+      toast("연결 완료! 🎉");
+    } catch (err) {
+      Object.assign(S, prev);
+      msg($("#gh-msg"), err.message, "err");
+    } finally { e.target.disabled = false; }
+  });
+
+  $("#up-save").addEventListener("click", async (e) => {
+    e.target.disabled = true; msg($("#up-msg"), "");
+    try {
+      await setVar("YOUTUBE_PRIVACY", $("#privacy").value === "private" ? "" : $("#privacy").value);
+      await setVar("PUBLISH_AT", $("#publish-at").value);
+      msg($("#up-msg"), "✓ 저장했어요.", "ok");
+    } catch (err) { msg($("#up-msg"), err.message, "err"); }
+    finally { e.target.disabled = false; }
+  });
+
+  $("#logout").addEventListener("click", () => {
+    if (!confirm("이 기기에서 GitHub 연결을 끊을까요? (저장소의 키와 영상은 그대로 남아요)")) return;
+    ["token", "login", "private"].forEach((k) => store.set(k, ""));
+    Object.assign(S, { token: "", login: "", private: false, secrets: new Set() });
+    setConn(); loadSettings(); toast("연결을 끊었어요");
+  });
+
+  // ── 축하 꽃가루 ───────────────────────────────────────────────
+  function confetti() {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const c = $("#confetti"), ctx = c.getContext("2d");
+    c.hidden = false; c.width = innerWidth * devicePixelRatio; c.height = innerHeight * devicePixelRatio;
+    ctx.scale(devicePixelRatio, devicePixelRatio);
+    const colors = ["#ff7a3d", "#ffb23d", "#ff4f7b", "#8f7bff", "#4ee0a0"];
+    const bits = Array.from({ length: 120 }, () => ({
+      x: innerWidth / 2, y: innerHeight / 3, vx: (Math.random() - .5) * 12, vy: Math.random() * -12 - 4,
+      s: 6 + Math.random() * 6, r: Math.random() * 6, c: colors[(Math.random() * colors.length) | 0],
+    }));
+    let frame = 0;
+    (function tick() {
+      ctx.clearRect(0, 0, innerWidth, innerHeight);
+      for (const b of bits) { b.x += b.vx; b.y += b.vy; b.vy += .35; b.r += .1; ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.r); ctx.fillStyle = b.c; ctx.fillRect(-b.s / 2, -b.s / 4, b.s, b.s / 2); ctx.restore(); }
+      if (++frame < 120) requestAnimationFrame(tick); else { c.hidden = true; ctx.setTransform(1, 0, 0, 1, 0, 0); }
+    })();
+  }
+
+  // ── 시작 ─────────────────────────────────────────────────────
+  setConn();
+  go(S.token ? "home" : "settings");
+  if (S.token) loadSecrets().then(refreshPolishDefault);
+})();

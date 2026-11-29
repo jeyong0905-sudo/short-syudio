@@ -59,7 +59,7 @@ def parse_request(body: str) -> Request:
     duration = min(180, max(10, int(seconds.group()))) if seconds else 30
     polish = not f.get("Claude가 다듬기", "예").startswith("아니")
     voice = VOICES.get(f.get("목소리", "여성").strip(), VOICES["여성"])
-    return Request(topic, story, duration, polish, voice)
+    return Request(topic, story, duration, polish, voice, f.get("분위기", "").strip())
 
 
 def is_shorts_issue(issue: dict) -> bool:
@@ -67,6 +67,11 @@ def is_shorts_issue(issue: dict) -> bool:
     labels = [label["name"] for label in issue.get("labels", [])]
     fields = parse_form(issue.get("body") or "")
     return LABEL in labels or ("주제" in fields and "이야기" in fields)
+
+
+def marker(kind: str, **data) -> str:
+    """앱(app/)이 읽는 숨은 표시. 예: <!-- shorts:preview {"url": …} -->"""
+    return f"<!-- shorts:{kind} {json.dumps(data, ensure_ascii=False)} -->"
 
 
 def classify_comment(body: str) -> tuple[str, str]:
@@ -116,6 +121,10 @@ class GitHub:
 
 # ── 동작 ─────────────────────────────────────────────────────────
 
+def _visuals() -> str:
+    return "pexels" if os.environ.get("PEXELS_API_KEY") else "gradient"
+
+
 def find_project(issue: int) -> Path | None:
     for folder, meta in core.list_projects():
         if meta.get("issue") == issue:
@@ -139,7 +148,7 @@ def make(issue: int, req: Request, gh: GitHub, log=print) -> Path:
     (folder / "story.md").write_text(
         f"# {req.topic}\n\n> 목표 길이: {req.duration}초\n\n## 이야기\n{req.story}\n", encoding="utf-8")
     draft_project(folder, as_is=not polish, tone=req.tone, log=log)
-    render_project(folder, Options(voice=req.voice, log=log))
+    render_project(folder, Options(voice=req.voice, visuals=_visuals(), log=log))
     preview(folder, issue, gh)
     return folder
 
@@ -184,7 +193,7 @@ def redo(issue: int, text: str, gh: GitHub, log=print, instruction: bool = False
     if meta["status"] == "approved":  # 다시 만들면 다시 확인해야 한다
         meta["status"] = "review"
         core.write_meta(folder, meta)
-    render_project(folder, Options(voice=meta.get("voice", VOICES["여성"]), log=log))
+    render_project(folder, Options(voice=meta.get("voice", VOICES["여성"]), visuals=_visuals(), log=log))
     preview(folder, issue, gh)
     return folder
 
@@ -207,7 +216,10 @@ def preview(folder: Path, issue: int, gh: GitHub) -> None:
     notes = "\n".join(f"- {n}" for n in [*([meta["notice"]] if meta.get("notice") else []),
                                           *script.review_notes])
     clean = re.sub(r"<!--.*?-->\n*", "", script_md, flags=re.S).split("## 검토 메모")[0].strip()
-    gh.comment(issue, f"""## 🎬 영상이 나왔어요 (v{version})
+    gh.comment(issue, marker("preview", version=version, url=url, asset=asset.name,
+                             notes=[*([meta["notice"]] if meta.get("notice") else []), *script.review_notes],
+                             script=clean, title=script.title) + f"""
+## 🎬 영상이 나왔어요 (v{version})
 
 **▶ [영상 보기]({url})**
 
@@ -235,7 +247,8 @@ def allow(issue: int, gh: GitHub, log=print) -> str | None:
         raise ValueError("이 이슈의 영상을 찾지 못했습니다.")
     meta = core.read_meta(folder)
     if meta["status"] == "published":
-        gh.comment(issue, f"이미 올렸어요: {meta.get('links', {}).get('youtube', '')}")
+        link = meta.get("links", {}).get("youtube", "")
+        gh.comment(issue, marker("published", youtube=link) + f"\n이미 올렸어요: {link}")
         return None
     video = core.ROOT / meta["output"]
     if not video.is_file():  # 내가 본 미리보기 영상 그대로 올린다
@@ -244,7 +257,7 @@ def allow(issue: int, gh: GitHub, log=print) -> str | None:
         approve(folder)
 
     if not youtube.TOKEN.is_file():
-        gh.comment(issue, "✅ 허락했어요. YouTube가 아직 연결되지 않아 업로드는 건너뛰었습니다.\n"
+        gh.comment(issue, marker("approved") + "\n✅ 허락했어요. YouTube가 아직 연결되지 않아 업로드는 건너뛰었습니다.\n"
                           "저장소 Secrets에 `YOUTUBE_TOKEN`을 넣으면 다음부터 바로 올라갑니다. (docs/youtube.md)")
         return None
     from studio.cli import parse_publish_at
@@ -252,7 +265,8 @@ def allow(issue: int, gh: GitHub, log=print) -> str | None:
     publish_at = parse_publish_at(os.environ.get("PUBLISH_AT") or None)
     url = youtube.upload_project(folder, os.environ.get("YOUTUBE_PRIVACY", "private"), publish_at, log=log)
     when = f" ({publish_at:%m월 %d일 %H:%M} 공개 예약)" if publish_at else ""
-    gh.comment(issue, f"🎉 올렸어요{when}!\n\n{url}\n\n비공개로 올렸다면 YouTube Studio 앱에서 공개로 바꿀 수 있어요.")
+    gh.comment(issue, marker("published", youtube=url, publish_at=publish_at.isoformat() if publish_at else None)
+               + f"\n🎉 올렸어요{when}!\n\n{url}\n\n비공개로 올렸다면 YouTube Studio 앱에서 공개로 바꿀 수 있어요.")
     gh.close(issue)
     return url
 
@@ -289,5 +303,5 @@ def handle(event_path: Path, gh: GitHub | None = None, log=print) -> str:
         redo(number, rest, gh, log=log, instruction=(action == "note"))
         return action
     except Exception as err:
-        gh.comment(number, f"⚠️ 만들지 못했어요: {err}\n\n댓글로 다시 요청하거나, 새 이슈를 열어 주세요.")
+        gh.comment(number, marker("error", message=str(err)) + f"\n⚠️ 만들지 못했어요: {err}\n\n댓글로 다시 요청하거나, 새 이슈를 열어 주세요.")
         raise

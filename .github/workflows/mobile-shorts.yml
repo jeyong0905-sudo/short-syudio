@@ -48,7 +48,8 @@ jobs:
 
       - name: 작업 중 표시
         if: steps.check.outputs.go == 'true'
-        run: gh issue comment ${{ github.event.issue.number }} --body "⏳ 작업을 시작했어요. 3~5분 걸립니다."
+        run: gh issue comment ${{ github.event.issue.number }} --body "<!-- shorts:working {} -->
+          ⏳ 작업을 시작했어요. 3~5분 걸립니다."
 
       - uses: actions/setup-python@v5
         if: steps.check.outputs.go == 'true'
