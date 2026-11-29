@@ -1,0 +1,24 @@
+# 렌더링 결과물과 대용량 원본
+exports/*
+!exports/.gitkeep
+projects/*/raw/*
+projects/*/edit/*.mp4
+projects/*/edit/*.mov
+*.mp4
+*.mov
+*.wav
+*.prproj.lock
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# OS / 에디터
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# 비밀 값
+.env
