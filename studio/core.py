@@ -34,8 +34,8 @@ def create_project(
     *,
     duration: int = 30,
     platforms: tuple[str, ...] = PLATFORMS,
-    projects_dir: Path = PROJECTS,
-    templates_dir: Path = TEMPLATES,
+    projects_dir: Path | None = None,
+    templates_dir: Path | None = None,
     today: date | None = None,
 ) -> Path:
     unknown = set(platforms) - set(PLATFORMS)
@@ -43,6 +43,8 @@ def create_project(
         raise ValueError(f"알 수 없는 플랫폼: {', '.join(sorted(unknown))}")
 
     today = today or date.today()
+    projects_dir = projects_dir or PROJECTS
+    templates_dir = templates_dir or TEMPLATES
     folder = projects_dir / f"{today.isoformat()}-{slugify(title)}"
     if folder.exists():
         raise FileExistsError(f"이미 있는 프로젝트입니다: {folder.name}")

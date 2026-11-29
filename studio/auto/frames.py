@@ -1,0 +1,140 @@
+"""배경 이미지와 자막 이미지(투명 PNG) 생성."""
+
+from __future__ import annotations
+
+import colorsys
+import hashlib
+import json
+import os
+import urllib.parse
+import urllib.request
+from io import BytesIO
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont, ImageOps
+
+W, H = 1080, 1920
+ROOT = Path(__file__).resolve().parents[2]
+
+FONT_CANDIDATES = [
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+    "/usr/share/fonts/noto-cjk/NotoSansCJK-Bold.ttc",
+    "/usr/share/fonts/truetype/nanum/NanumGothicExtraBold.ttf",
+    "/usr/share/fonts/truetype/nanum/NanumGothicBold.ttf",
+    "/System/Library/Fonts/AppleSDGothicNeo.ttc",
+    "C:/Windows/Fonts/malgunbd.ttf",
+    "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+]
+
+
+def find_font() -> str:
+    """STUDIO_FONT → assets/fonts → 시스템 한글 폰트 순서로 찾는다."""
+    if os.environ.get("STUDIO_FONT"):
+        return os.environ["STUDIO_FONT"]
+    for pattern in ("*.ttf", "*.otf", "*.ttc"):
+        found = sorted((ROOT / "assets" / "fonts").glob(pattern))
+        if found:
+            return str(found[0])
+    for path in FONT_CANDIDATES:
+        if Path(path).exists():
+            return path
+    raise FileNotFoundError(
+        "한글 폰트를 찾을 수 없습니다. assets/fonts/에 .ttf를 넣거나 STUDIO_FONT를 설정하세요."
+    )
+
+
+def _palette(seed: str) -> tuple[tuple[int, int, int], tuple[int, int, int]]:
+    hue = int(hashlib.md5(seed.encode()).hexdigest()[:4], 16) / 0xFFFF
+    top = colorsys.hsv_to_rgb(hue, 0.55, 0.45)
+    bottom = colorsys.hsv_to_rgb((hue + 0.12) % 1, 0.75, 0.12)
+    to8 = lambda c: tuple(int(v * 255) for v in c)  # noqa: E731
+    return to8(top), to8(bottom)
+
+
+def gradient_background(seed: str, out: Path) -> Path:
+    top, bottom = _palette(seed)
+    img = Image.new("RGB", (W, H))
+    draw = ImageDraw.Draw(img)
+    for y in range(H):
+        t = y / (H - 1)
+        draw.line([(0, y), (W, y)], fill=tuple(int(a + (b - a) * t) for a, b in zip(top, bottom)))
+    img.save(out)
+    return out
+
+
+def pexels_background(query: str, out: Path) -> Path:
+    """Pexels에서 세로 사진을 받아 1080x1920으로 자른다. PEXELS_API_KEY 필요."""
+    key = os.environ.get("PEXELS_API_KEY")
+    if not key:
+        raise RuntimeError("PEXELS_API_KEY가 설정되지 않았습니다.")
+    url = "https://api.pexels.com/v1/search?" + urllib.parse.urlencode(
+        {"query": query, "orientation": "portrait", "per_page": 1}
+    )
+    req = urllib.request.Request(url, headers={"Authorization": key})
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        photos = json.load(resp).get("photos", [])
+    if not photos:
+        raise RuntimeError(f"Pexels 검색 결과 없음: {query}")
+    with urllib.request.urlopen(photos[0]["src"]["large2x"], timeout=30) as resp:
+        img = Image.open(BytesIO(resp.read())).convert("RGB")
+    img = ImageOps.fit(img, (W, H), Image.LANCZOS)
+    # 자막이 잘 보이도록 살짝 어둡게
+    img = Image.blend(img, Image.new("RGB", (W, H)), 0.35)
+    img.save(out)
+    return out
+
+
+def wrap(text: str, font: ImageFont.FreeTypeFont, max_width: int) -> list[str]:
+    lines, line = [], ""
+    for word in text.split():
+        trial = f"{line} {word}".strip()
+        if line and font.getlength(trial) > max_width:
+            lines.append(line)
+            line = word
+        else:
+            line = trial
+    if line:
+        lines.append(line)
+    return lines
+
+
+def caption_chunks(text: str, font_path: str, size: int = 78,
+                   max_width: int = 900, max_lines: int = 2) -> list[str]:
+    """내레이션을 화면에 한 번에 보여줄 자막 덩어리로 나눈다."""
+    font = ImageFont.truetype(font_path, size)
+    lines = wrap(text, font, max_width)
+    return ["\n".join(lines[i:i + max_lines]) for i in range(0, len(lines), max_lines)] or [""]
+
+
+def _draw_centered(draw, text, font, y, fill, stroke=0, spacing=18):
+    box = draw.multiline_textbbox((0, 0), text, font=font, align="center",
+                                  spacing=spacing, stroke_width=stroke)
+    x = (W - (box[2] - box[0])) / 2
+    draw.multiline_text((x, y), text, font=font, fill=fill, align="center",
+                        spacing=spacing, stroke_width=stroke, stroke_fill="black")
+    return box[3] - box[1]
+
+
+def headline_overlay(text: str, font_path: str, out: Path) -> Path:
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    font = ImageFont.truetype(font_path, 110)
+    box = draw.textbbox((0, 0), text, font=font)
+    tw, th = box[2] - box[0], box[3] - box[1]
+    pad = 36
+    x0, y0 = (W - tw) / 2 - pad, 330 - pad
+    draw.rounded_rectangle([x0, y0, x0 + tw + 2 * pad, y0 + th + 2 * pad + 14],
+                           radius=28, fill=(255, 214, 0, 235))
+    draw.text(((W - tw) / 2, 330 - box[1]), text, font=font, fill=(20, 20, 20))
+    img.save(out)
+    return out
+
+
+def caption_overlay(text: str, font_path: str, out: Path, size: int = 78) -> Path:
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    font = ImageFont.truetype(font_path, size)
+    # 하단 UI(제목, 버튼)에 가리지 않도록 화면 중앙보다 약간 아래
+    _draw_centered(draw, text, font, 1180, fill="white", stroke=8)
+    img.save(out)
+    return out

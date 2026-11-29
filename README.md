@@ -35,6 +35,8 @@ python -m studio list
 python -m studio status 2026-11-29-아침-루틴-5가지 edit
 ```
 
+영상을 자동으로 만들려면 아래 [쇼츠 영상 자동 생성](#쇼츠-영상-자동-생성)을 보세요.
+
 새 쇼츠 폴더에는 다음 파일이 생성됩니다:
 
 | 파일 | 용도 |
@@ -44,6 +46,35 @@ python -m studio status 2026-11-29-아침-루틴-5가지 edit
 | `shotlist.md` | 컷별 화면/자막/소리 계획 |
 | `upload.md` | 플랫폼별 제목 · 설명 · 해시태그 |
 | `raw/`, `edit/` | 촬영 원본, 편집 프로젝트 파일 |
+
+## 쇼츠 영상 자동 생성
+
+주제 한 줄로 대본 → 음성 → 화면·자막 → 세로 영상(1080×1920)까지 만듭니다.
+
+```bash
+pip install -r requirements.txt          # ffmpeg도 설치되어 있어야 합니다
+export ANTHROPIC_API_KEY=...             # 대본 생성용 (또는 `ant auth login`)
+
+python -m studio auto "아침 루틴 5가지" -d 40
+# → projects/2026-11-29-아침-루틴-5가지/ (script.json, script.md, upload.md)
+# → exports/2026-11-29-아침-루틴-5가지.mp4
+```
+
+| 단계 | 방식 | 옵션 |
+|------|------|------|
+| 1. 대본 | Claude API가 훅 · 장면별 내레이션 · 키워드 · 해시태그 작성 | `--tone "차분한"`, `--offline` (API 없이 기본 대본) |
+| 2. 음성 | Edge TTS 한국어 음성 (무료, 인터넷 필요) | `--voice ko-KR-InJoonNeural`, `--tts silent` |
+| 3. 화면 | 장면별 배경 + 상단 키워드 + 하단 자막, 천천히 줌 | `--visuals pexels` (`PEXELS_API_KEY` 필요) |
+| 4. 합성 | ffmpeg로 장면 연결, 배경 음악 섞기 | `--music assets/audio/music/bgm.mp3` |
+
+대본을 고치고 싶으면 `projects/<이름>/script.json`을 수정한 뒤 다시 렌더링하세요:
+
+```bash
+python -m studio render 2026-11-29-아침-루틴-5가지 --music assets/audio/music/bgm.mp3
+```
+
+자막 폰트는 `assets/fonts/`의 첫 번째 폰트 → `STUDIO_FONT` 환경 변수 → 시스템 한글 폰트 순서로 찾습니다.
+굵은 폰트(예: Noto Sans KR Bold, 나눔고딕 ExtraBold)를 `assets/fonts/`에 넣는 것을 권장합니다.
 
 ## 기본 규격
 
@@ -55,4 +86,5 @@ python -m studio status 2026-11-29-아침-루틴-5가지 edit
 
 ## 요구 사항
 
-Python 3.10 이상 (외부 패키지 없음). 테스트: `python -m unittest`
+Python 3.10 이상. 프로젝트 관리 명령은 외부 패키지 없이 동작하고, 자동 생성은 `requirements.txt`와 ffmpeg가 필요합니다.
+테스트: `python -m unittest`

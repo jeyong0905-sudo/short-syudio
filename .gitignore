@@ -22,3 +22,6 @@ Thumbs.db
 
 # 비밀 값
 .env
+
+# 자동 생성 중간 파일
+projects/*/build/
