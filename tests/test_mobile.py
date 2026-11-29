@@ -69,6 +69,11 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(mobile.classify_comment("다시: 짧게"), ("redo", "짧게"))
         self.assertEqual(mobile.classify_comment("허락하지 마세요")[0], "none")
         self.assertEqual(mobile.classify_comment("좋네요")[0], "none")
+        self.assertEqual(mobile.classify_comment("만들기"), ("start", ""))
+
+    def test_detect_issue_without_label(self):
+        self.assertTrue(mobile.is_shorts_issue({"body": FORM, "labels": []}))
+        self.assertFalse(mobile.is_shorts_issue({"body": "버그 제보", "labels": []}))
 
 
 @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg 필요")
@@ -82,8 +87,8 @@ class MobileFlowTest(ProjectFlowBase):
         silent.start()
         self.addCleanup(silent.stop)
 
-    def event(self, comment=None, labels=("쇼츠",)):
-        data = {"issue": {"number": 7, "body": FORM, "labels": [{"name": l} for l in labels]}}
+    def event(self, comment=None, labels=("쇼츠",), body=FORM):
+        data = {"issue": {"number": 7, "body": body, "labels": [{"name": l} for l in labels]}}
         if comment is not None:
             data["comment"] = {"body": comment}
         path = self.root / f"event-{len(self.gh.comments)}.json"
@@ -92,7 +97,7 @@ class MobileFlowTest(ProjectFlowBase):
 
     def test_open_redo_allow(self):
         quiet = lambda *_: None  # noqa: E731
-        self.assertEqual(mobile.handle(self.event(labels=()), self.gh, quiet), "skip")
+        self.assertEqual(mobile.handle(self.event(labels=(), body="그냥 이슈"), self.gh, quiet), "skip")
 
         self.assertEqual(mobile.handle(self.event(), self.gh, quiet), "make")
         folder = mobile.find_project(7)
@@ -108,6 +113,13 @@ class MobileFlowTest(ProjectFlowBase):
         self.assertEqual(mobile.handle(self.event("허락"), self.gh, quiet), "allow")
         self.assertEqual(core.read_meta(folder)["status"], "approved")
         self.assertIn("YouTube가 아직 연결되지 않아", self.gh.comments[-1][1])
+
+    def test_start_comment_on_skipped_issue(self):
+        quiet = lambda *_: None  # noqa: E731
+        self.assertEqual(mobile.handle(self.event("만들기", labels=()), self.gh, quiet), "make")
+        self.assertIsNotNone(mobile.find_project(7))
+        with self.assertRaises(ValueError):  # 이미 있으면 '다시'로 안내
+            mobile.handle(self.event("만들기", labels=()), self.gh, quiet)
 
     def test_error_is_reported_on_issue(self):
         with self.assertRaises(ValueError):

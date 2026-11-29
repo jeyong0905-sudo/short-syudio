@@ -61,13 +61,22 @@ def parse_request(body: str) -> Request:
     return Request(topic, story, duration, polish, voice)
 
 
+def is_shorts_issue(issue: dict) -> bool:
+    """'쇼츠 만들기' 양식으로 연 이슈인지 (라벨 또는 양식 내용으로 판단)."""
+    labels = [label["name"] for label in issue.get("labels", [])]
+    fields = parse_form(issue.get("body") or "")
+    return LABEL in labels or ("주제" in fields and "이야기" in fields)
+
+
 def classify_comment(body: str) -> tuple[str, str]:
-    """댓글 → (명령, 나머지). 명령: allow | redo | none"""
+    """댓글 → (명령, 나머지). 명령: allow | redo | start | none"""
     text = (body or "").strip()
     first, _, rest = text.partition("\n")
     head = first.strip().rstrip(".!~ ")
     if head in ("허락", "허락합니다", "허락해", "올려", "올려줘", "승인", "ok", "OK"):
         return "allow", ""
+    if head in ("만들기", "만들어", "만들어줘", "시작"):
+        return "start", ""
     m = re.match(r"^(다시|수정)\s*:?\s*(.*)$", first.strip())
     if m:
         return "redo", (m.group(2) + "\n" + rest).strip()
@@ -122,6 +131,9 @@ def make(issue: int, req: Request, gh: GitHub, log=print) -> Path:
     folder = core.create_project(req.topic, duration=req.duration, unique=True)
     meta = core.read_meta(folder)
     meta.update(issue=issue, voice=req.voice, polish=polish)
+    if req.polish and not polish:
+        meta["notice"] = ("Claude API 키(`ANTHROPIC_API_KEY`)가 저장소 Secrets에 없어서 다듬지 않고 "
+                          "이야기를 그대로 썼어요. 영상 길이도 이야기 분량을 따릅니다.")
     core.write_meta(folder, meta)
     (folder / "story.md").write_text(
         f"# {req.topic}\n\n> 목표 길이: {req.duration}초\n\n## 이야기\n{req.story}\n", encoding="utf-8")
@@ -176,7 +188,8 @@ def preview(folder: Path, issue: int, gh: GitHub) -> None:
 
     script_md = (folder / "script.md").read_text(encoding="utf-8")
     script = ShortScript.from_markdown(script_md)
-    notes = "\n".join(f"- {n}" for n in script.review_notes)
+    notes = "\n".join(f"- {n}" for n in [*([meta["notice"]] if meta.get("notice") else []),
+                                          *script.review_notes])
     clean = re.sub(r"<!--.*?-->\n*", "", script_md, flags=re.S).split("## 검토 메모")[0].strip()
     gh.comment(issue, f"""## 🎬 영상이 나왔어요 (v{version})
 
@@ -233,13 +246,22 @@ def handle(event_path: Path, gh: GitHub | None = None, log=print) -> str:
     issue = event["issue"]
     number = issue["number"]
     gh = gh or GitHub(os.environ["GITHUB_REPOSITORY"])
-    if LABEL not in [label["name"] for label in issue.get("labels", [])]:
+    if not is_shorts_issue(issue):
         return "skip"
     try:
         if "comment" not in event:  # 이슈 열림
             make(number, parse_request(issue["body"]), gh, log=log)
             return "make"
         action, rest = classify_comment(event["comment"]["body"])
+        if action in ("start", "redo") and find_project(number) is None:
+            # 처음 만들 때 실패했거나 건너뛴 이슈: 이슈 내용으로 처음부터 만든다
+            req = parse_request(issue["body"])
+            if rest.strip():
+                req.story = rest.strip()
+            make(number, req, gh, log=log)
+            return "make"
+        if action == "start":
+            raise ValueError("이미 만든 영상이 있어요. 고치려면 '다시' 다음 줄에 고친 이야기를 적어 주세요.")
         if action == "allow":
             allow(number, gh, log=log)
         elif action == "redo":

@@ -21,7 +21,8 @@ jobs:
   shorts:
     if: >-
       github.actor == github.repository_owner &&
-      contains(github.event.issue.labels.*.name, '쇼츠') &&
+      (contains(github.event.issue.labels.*.name, '쇼츠') ||
+       (contains(github.event.issue.body, '### 주제') && contains(github.event.issue.body, '### 이야기'))) &&
       (github.event_name == 'issues' || github.event.issue.state == 'open')
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -40,7 +41,7 @@ jobs:
           if [ "${{ github.event_name }}" = "issues" ]; then echo "go=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           first=$(printf '%s' "$BODY" | head -n1 | sed 's/^[[:space:]]*//')
           case "$first" in
-            허락*|승인*|올려*|ok*|OK*|다시*|수정*) echo "go=true" >> "$GITHUB_OUTPUT" ;;
+            허락*|승인*|올려*|ok*|OK*|다시*|수정*|만들*|시작*) echo "go=true" >> "$GITHUB_OUTPUT" ;;
             *) echo "할 일이 없는 댓글입니다." ;;
           esac
 
